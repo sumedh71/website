@@ -180,7 +180,7 @@ main[hidden]{display:none}
 .sheet.job .role .title{font-weight:800;font-size:clamp(18px,1.85vw,24px);letter-spacing:.06em;line-height:1.25;color:#1b1510;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:5px}
 .sheet.job .role .dates{font-weight:600;font-size:clamp(14px,1.3vw,17px);letter-spacing:.1em;color:#3d2f20;white-space:normal}
 .sheet.job .lead{display:flow-root;text-align:left}
-.sheet.job .lead::first-letter{float:left;font-family:Besley,Georgia,serif;font-style:normal;font-weight:800;font-size:3.3em;line-height:.8;margin:.08em .08em 0 0;color:#1b1510}
+.sheet.job .lead:not(.cont)::first-letter{float:left;font-family:Besley,Georgia,serif;font-style:normal;font-weight:800;font-size:3.3em;line-height:.8;margin:.08em .08em 0 0;color:#1b1510}
 .blurb .lead.more{margin:6px 0 12px;font-size:17px}
 .sheet.name h1{font-size:clamp(20px,6vw,90px)}
 .sheet .lead,.sheet .lead2{font-weight:500;color:#140f0a;-webkit-text-stroke:.3px currentColor}
@@ -245,6 +245,12 @@ h2.mini .sm{font-size:.74em}
 .imgcard .inner{border-style:dashed;gap:10px;min-height:150px}
 .imgcard .ph-ico{width:46px;height:46px;opacity:.55}
 .imgcard .phcap{font-family:Besley,serif;font-weight:600;font-variant:small-caps;color:var(--soft);font-size:14px;letter-spacing:.12em;opacity:.8;width:100%;text-align:center;white-space:nowrap}
+/* project text: later paragraphs sit one blank line below the first, without a drop cap */
+.sheet.job .lead.cont{margin-top:21px}.sheet.job .lead a{color:#1b1510;text-decoration-thickness:1.5px;text-underline-offset:3px}
+/* project picture: shown whole inside the frame, which keeps its own size */
+.imgcard .inner:has(.shot){position:relative}.imgcard .shot{position:absolute;inset:12px 18px;width:calc(100% - 36px);height:calc(100% - 24px);object-fit:contain}
+/* same sepia as .logo-uoft, darker so the white lettering still reads on the logo's own background */
+.logo-savi{filter:grayscale(1) sepia(1) saturate(1.6) hue-rotate(-8deg) brightness(.7) contrast(1.9)}
 /* farm-poster-blur:start */#farm-poster{background-image:url("data:image/webp;base64,UklGRh4EAABXRUJQVlA4WAoAAAAwAAAAJwAAGAAASUNDUMgBAAAAAAHIAAAAAAQwAABtbnRyUkdCIFhZWiAH4AABAAEAAAAAAABhY3NwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAA9tYAAQAAAADTLQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAlkZXNjAAAA8AAAACRyWFlaAAABFAAAABRnWFlaAAABKAAAABRiWFlaAAABPAAAABR3dHB0AAABUAAAABRyVFJDAAABZAAAAChnVFJDAAABZAAAAChiVFJDAAABZAAAAChjcHJ0AAABjAAAADxtbHVjAAAAAAAAAAEAAAAMZW5VUwAAAAgAAAAcAHMAUgBHAEJYWVogAAAAAAAAb6IAADj1AAADkFhZWiAAAAAAAABimQAAt4UAABjaWFlaIAAAAAAAACSgAAAPhAAAts9YWVogAAAAAAAA9tYAAQAAAADTLXBhcmEAAAAAAAQAAAACZmYAAPKnAAANWQAAE9AAAApbAAAAAAAAAABtbHVjAAAAAAAAAAEAAAAMZW5VUwAAACAAAAAcAEcAbwBvAGcAbABlACAASQBuAGMALgAgADIAMAAxADZBTFBINAEAAA25jOh/QI5s26pVrbXPvRd314iYZtAGGkc/aIZD5JFDRF079+yFO/+nERMwAQj/rQQgAkCfQgJCrxGQCIAIAX2EBIAcvGVEyDkSMR8SAhAj8CoRQIYaDcoAEL2PAKATkImIQIiAMkMGnTs3aEgOCIBESMgkJDTjXuI6QcE1CDoZk5ApTBl14NCECT1yrmZMB5yhwCRRZ82mC9DPUcMESSlXKGWo0YmmLCrVqJDcKEiUCSJX6BW1bp3YUqPEtQqFhAbUGn0akasNMKvu3Ci1coNarkcigdSiXK8HG1YMMh0RAjEmSowIAECfJBIA4xw5IedEgn7r9pWECMCIMfBxAwaIRAIpXbgVARAQfLIBEAICat1wQvDFJADkHJAz8jVAzjgDACTw1STwTyz0HUiOLCvAtywAVlA4IPQAAACwBgCdASooABkAPrVOo0snJCOhqqoA4BaJZAC9kb/fAG8qkR8DlrNAGuKghk9/4+yRMgzElij713Z+QXr4AACSxCtW9XFFx3hILf2l6LUn/ZbbvRN96JlOvKwJbU8rGa2tGqE9xrFNSRbuGYG3JcW/aTr72bhSskyQdF21ZCvDXBCARRzFwHrqy0vruJ7FKJVM6MbO433m+fTF37oBvKYv5mWl+OUP6w5nLf+kFwmfdKG1rtF39nQHPASlq/wx+sq1Te0GvqmBLlerPc1b8pbu9r9Z9ptfu+44Gqg9F+tHsNeIAszFvUCn0bR1TAJEX8WAAAAA")}/* farm-poster-blur:end */
 /* every sheet shares the masthead's side margins, so rules and text line up down the page */
 .sheet.job{padding-left:40px;padding-right:40px}@media(max-width:640px){.sheet.job{padding-left:18px;padding-right:18px}}
