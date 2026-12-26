@@ -7,7 +7,7 @@ if (stage) {
     io.disconnect();
     // the background goes first (it is the bigger download); the scene follows once it is live, or after 4 s at most
     const ready = window.farmLive ? Promise.resolve() : new Promise(r => { document.addEventListener('farm-live', r, { once: true }); setTimeout(r, 4000); });
-    ready.then(() => import('./scene.js')).catch(() => { const l = document.getElementById('load'); if (l) l.textContent = 'The 3D scene could not load here.'; });
+    ready.then(() => import('./scene.js?v=2')).catch(() => { const l = document.getElementById('load'); if (l) l.textContent = 'The 3D scene could not load here.'; });
   }, { rootMargin: '200px 0px' });
   io.observe(stage);
 }

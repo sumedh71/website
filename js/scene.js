@@ -8,32 +8,32 @@ import { pickTier, installShading, makeWorld, governor, skyMaterial, makeClouds,
 const stage = document.getElementById('stage'), tip = document.getElementById('tip'), cap = document.getElementById('cap'), load = document.getElementById('load');
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const INFO = {
-  tent: ['The tent', 'A two-person A-frame tent with a rain fly, pitched just behind the chairs, with a lantern on inside.'],
-  battery: ['Power station', 'A small battery backup. Every cable in camp runs back to it: record player, monitor, sports board and mini-fridge.'],
-  shelf: ['Bookshelf', 'Two shelves of what I am reading right now, set out face-out like a display shelf.'],
-  ddia: ['Designing Data-Intensive Applications, Martin Kleppmann', 'O\u2019Reilly, 2017. Standing face-out on the top shelf.'],
-  agents: ['Building Applications with AI Agents, Michael Albada', 'O\u2019Reilly, 2025. Leaning on the top shelf.'],
-  meridian: ['Blood Meridian, Cormac McCarthy', 'Vintage International paperback. Bottom shelf.'],
-  bell: ['For Whom the Bell Tolls, Ernest Hemingway', 'Scribner paperback. Bottom shelf.'],
-  eden: ['East of Eden, John Steinbeck', 'Penguin paperback. Bottom shelf, tipped back at the front.'],
-  player: ['Record player', 'Sits on top of the bookshelf, running off the power station.'],
-  alfredo: ['Alfredo, Freddie Gibbs & The Alchemist', 'One of the favourite records, leaning by the turntable.'],
-  bbb: ['beerbongs & bentleys, Post Malone', 'One of the favourite records, leaning by the turntable.'],
-  boniver: ['Bon Iver, Bon Iver', 'One of the favourite records, propped against the record crate.'],
-  quietheavydreams: ['Quiet, Heavy Dreams, Zach Bryan', 'One of the favourite records, propped against the record crate.'],
-  mechanicalbull: ['Mechanical Bull, Kings of Leon', 'One of the favourite records, propped against the record crate.'],
-  haveaniceday: ['Have a Nice Day, Treaty Oak Revival', 'One of the favourite records, propped against the record crate.'],
-  fire: ['The campfire', 'The middle of camp, with a stack of split wood and four chairs pulled in close.'],
-  chair: ['Camp chairs', 'Four folding chairs lined up behind the fire, facing the sunset.'],
-  monitor: ['Small monitor', 'Sits behind the poster cards for movie nights.'],
+  tent: ['The tent', 'A two-person A-frame tent with a rain fly and a lantern.'],
+  battery: ['Power station', 'A small battery backup that powers the record player, monitor, sports board and mini-fridge.'],
+  shelf: ['Bookshelf', 'What I am reading right now.'],
+  ddia: ['Designing Data-Intensive Applications, Martin Kleppmann', 'O\u2019Reilly, 2017.'],
+  agents: ['Building Applications with AI Agents, Michael Albada', 'O\u2019Reilly, 2025.'],
+  meridian: ['Blood Meridian, Cormac McCarthy', 'Vintage International paperback.'],
+  bell: ['For Whom the Bell Tolls, Ernest Hemingway', 'Scribner paperback.'],
+  eden: ['East of Eden, John Steinbeck', 'Penguin paperback.'],
+  player: ['Record player', ''],
+  alfredo: ['Alfredo, Freddie Gibbs & The Alchemist', 'One of the favourite records.'],
+  bbb: ['beerbongs & bentleys, Post Malone', 'One of the favourite records.'],
+  boniver: ['Bon Iver, Bon Iver', 'One of the favourite records.'],
+  quietheavydreams: ['Quiet, Heavy Dreams, Zach Bryan', 'One of the favourite records.'],
+  mechanicalbull: ['Mechanical Bull, Kings of Leon', 'One of the favourite records.'],
+  haveaniceday: ['Have a Nice Day, Treaty Oak Revival', 'One of the favourite records.'],
+  fire: ['The campfire', ''],
+  chair: ['Camp chairs', 'Four folding chairs.'],
+  monitor: ['Small monitor', 'For movie nights.'],
   nocountry: ['No Country for Old Men (2007)', 'Favourite film.'],
   twbb: ['There Will Be Blood (2007)', 'Favourite film.'],
   django: ['Django Unchained (2012)', 'Favourite film.'],
-  board: ['Sports analytics screen', 'Left: the 2025 Abu Dhabi GP pole lap. Right: NFL trades, standings and playoff seeds. Click it for a close look.'],
-  fridge: ['Mini-fridge', 'Next to the chairs, plugged into the power station.'],
-  cooler: ['Cooler', 'By the chairs, with ice and backups.'],
-  beer: ['Beers', 'A few bottles left out by the cooler.'],
-  antiques: ['Antique shelf', 'Film posters and graded comics on top. Inside: Canada at war, a watch collection and early computing.'],
+  board: ['Sports analytics screen', 'The 2025 Abu Dhabi GP pole lap, plus NFL trades, standings and playoff seeds. Click it for a close look.'],
+  fridge: ['Mini-fridge', ''],
+  cooler: ['Cooler', 'Ice and backups.'],
+  beer: ['Beers', 'A few bottles.'],
+  antiques: ['Antique shelf', 'Film posters, graded comics, Canada at war, a watch collection and early computing.'],
   fmj: ['Full Metal Jacket (1987)', 'US one-sheet, framed.'],
   starwars: ['Star Wars (1977)', 'One-sheet, Style A, first printing, framed.'],
   superman: ['Superman (1978)', 'US one-sheet by Bob Peak, framed.'],
@@ -51,7 +51,7 @@ const INFO = {
   i4004: ['Intel C4004, 1971', 'The first commercial microprocessor, in white ceramic with gold pins. Shown true to size.']
 };
 const HOVER = { board: 'Sports news' };   // hover labels that differ from the caption's title
-function say(id){ const i = INFO[id]; if(!i) return; cap.innerHTML = ''; const b = document.createElement('b'); b.textContent = i[0]; const s = document.createElement('span'); s.textContent = i[1]; cap.append(b, s); }
+function say(id){ const i = INFO[id]; if(!i) return; cap.innerHTML = ''; const b = document.createElement('b'); b.textContent = i[0]; cap.append(b); if (i[1]){ const s = document.createElement('span'); s.textContent = i[1]; cap.append(s); } }
 
 document.fonts.ready.then(start);
 
@@ -91,7 +91,7 @@ const COV = await Promise.race([Promise.all(COVER_KEYS.map(k => new T.TextureLoa
 const getTex = (path, srgb = true) => new T.TextureLoader().loadAsync(ASSET + path).then(t => { if (srgb) t.colorSpace = T.SRGBColorSpace; t.anisotropy = ANISO; return t; }).catch(() => null);
 const getJSON = path => fetch(ASSET + path).then(r => r.ok ? r.json() : null).catch(() => null);
 const ANT_KEYS = ['poster_fmj', 'poster_starwars', 'poster_superman', 'slab_ms5', 'slab_asm129', 'dday_map', 'bond', 'note', 'osborn_vc', 'byte', 'punchcard'];
-const [antTex, SNAP, CARTEX, LOGOTEX, DESC] = await Promise.all([Promise.all(ANT_KEYS.map(k => getTex(`antiques/${k}.webp`).then(t => [k, t]))).then(Object.fromEntries), getJSON('sports/snapshot.json'), getTex('sports/rb22.webp'), getTex('sports/nfl-logos.webp'), getJSON('descriptions.json')]);
+const [antTex, SNAP, CARTEX, LOGOTEX, DESC] = await Promise.all([Promise.all(ANT_KEYS.map(k => getTex(`antiques/${k}.webp`).then(t => [k, t]))).then(Object.fromEntries), getJSON('sports/snapshot.json'), getTex('sports/rb22.webp'), getTex('sports/nfl-logos.webp'), getJSON('descriptions.json?v=2')]);
 for (const [id, d] of Object.entries(DESC || {})) if (INFO[id] && d.title) INFO[id][0] = d.title;   // one name everywhere: tooltip, caption, panel
 let smudgeT; const smudge = () => smudgeT || (smudgeT = detailSet(128, (u, v) => fbm(u*4, v*4, 4, 5, 77), .9, 1, 1, .5).rough);   // handled card and glass: uneven gloss
 // printed artwork is lit like everything else (MeshStandardMaterial), never self-lit
@@ -964,9 +964,10 @@ function aim(target){
 // Clicking a cover shows it alone with its title; Back and Esc return to the covers, and from there close the panel.
 const pGal = document.getElementById('panel-gal'); let single = false, backTo = null;
 const el = (tag, cls, props = {}) => Object.assign(document.createElement(tag), { className: cls }, props);
+const setText = t => { pText.textContent = t || ''; pText.hidden = !t; };   // no text, no gap
 function fill(id, d){ const g = d.posters ? 'reel' : d.sections ? 'books' : ''; single = false;
   panelEl.classList.toggle('reel', g === 'reel'); panelEl.classList.toggle('books', g === 'books'); panelEl.classList.toggle('list', !!g); panelEl.classList.remove('one'); pGal.replaceChildren(); pGal.hidden = !g; panelEl.scrollTop = 0;
-  pTitle.textContent = d.panel || d.title || INFO[id][0]; pText.textContent = g ? '' : d.description || 'Placeholder description';
+  pTitle.textContent = d.panel || d.title || INFO[id][0]; setText(g ? '' : d.description);
   const cover = it => { const b = el('button', 'cover', { type: 'button', title: it.title }); b.append(el('img', '', { src: ASSET + it.image, alt: it.title, draggable: false })); b.onclick = () => showOne(id, d, it, b); return b; };
   if (g === 'books') d.sections.forEach(s => { const sec = el('section', 'sec'), row = el('div', 'row'); sec.append(el('h4', '', { textContent: s.title }), row); row.append(...s.books.map(cover)); pGal.append(sec); });
   if (g === 'reel'){ const row = el('div', 'row'), prev = el('button', 'step', { type: 'button', textContent: '\u2039' }), next = el('button', 'step', { type: 'button', textContent: '\u203a' }); prev.setAttribute('aria-label', 'Scroll left'); next.setAttribute('aria-label', 'Scroll right'); row.append(...d.posters.map(cover)); pGal.append(prev, row, next); reel(row, prev, next); } }
@@ -980,8 +981,8 @@ function reel(row, prev, next){
   const drop = () => { from = null; row.classList.remove('drag'); }; row.addEventListener('pointerup', drop); row.addEventListener('pointercancel', drop); row.addEventListener('pointerleave', () => { if (!pulled) drop(); });
   row.addEventListener('click', e => { if (pulled){ pulled = false; e.preventDefault(); e.stopPropagation(); } }, true); }
 function showOne(id, d, it, from){ const row = from.parentElement; backTo = { kids: [...pGal.childNodes], from, row, at: row.scrollLeft, title: pTitle.textContent }; single = true;
-  panelEl.classList.replace('list', 'one'); pTitle.textContent = it.title; pText.textContent = it.text; pGal.replaceChildren(el('img', 'shown', { src: ASSET + it.image, alt: '' })); pBack.focus({ preventScroll: true }); }
-function goBack(){ if (!single) return closePanel(); single = false; panelEl.classList.replace('one', 'list'); pTitle.textContent = backTo.title; pText.textContent = ''; pGal.replaceChildren(...backTo.kids); backTo.row.scrollLeft = backTo.at; backTo.from.focus({ preventScroll: true }); }
+  panelEl.classList.replace('list', 'one'); pTitle.textContent = it.title; setText(it.text); pGal.replaceChildren(el('img', 'shown', { src: ASSET + it.image, alt: '' })); pBack.focus({ preventScroll: true }); }
+function goBack(){ if (!single) return closePanel(); single = false; panelEl.classList.replace('one', 'list'); pTitle.textContent = backTo.title; setText(''); pGal.replaceChildren(...backTo.kids); backTo.row.scrollLeft = backTo.at; backTo.from.focus({ preventScroll: true }); }
 function openPanel(hit){
   const id = panelFor(hit); if (!id) return false;
   const first = !focus.id; focus.fromPos.copy(cam.position); focus.fromQuat.copy(cam.quaternion); focus.move = calm ? 1 : 0; focus.id = id; focus.target = INSIDE.includes(hit) ? hit : id;
