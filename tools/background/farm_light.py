@@ -43,6 +43,13 @@ def light_defs():
        _pat('gF','grn','scale(1.6 .42)',.2),_pat('gW','grn','scale(.42)',.13),_pat('gR','rlf','scale(.2 .13)',.1),_pat('gT','rlf','scale(.3 .2)',.1),_pat('gK','rlf','scale(.7 .5)',.1),
        _grad('shv',((0,SHADE,.55),(.45,SHADE,.26),(1,SHADE,0))),
        _grad('shc',((0,SHADE,.42),(.55,SHADE,.27),(1,SHADE,0)),'',"radialGradient"),
+       _grad('shk',((0,'#0c0601',.85),(.5,'#0c0601',.6),(1,'#0c0601',0)),'',"radialGradient"),
+       _grad('shl',((0,'#0c0601',.62),(.45,'#0c0601',.42),(1,'#0c0601',0)),'',"radialGradient"),
+       # cars: sun on the upper surfaces, shade below; rounded corners; glass holding the sky
+       _grad('cbV',((0,SUNC,.42),(.2,SUNC,.15),(.45,SUNC,.02),(.62,SHADE,.12),(1,SHADE,.7))),
+       _grad('cbH',((0,SHADE,.6),(.16,SHADE,0),(.84,SHADE,0),(1,SHADE,.6)),'x1="0" y1="0" x2="1" y2="0"'),
+       _grad('ctp',((0,'#c2965a',1),(1,'#7c5930',1))),
+       _grad('cgl',((0,'#f0cf96',.62),(.45,'#c79a5a',.34),(1,'#3a2610',.5))),
        _grad('ao',((0,SHADE,.42),(.16,SHADE,.1),(.34,SHADE,0),(.72,SHADE,0),(1,SHADE,.4))),
        _grad('sdL',((0,'#5a4020',1),(.5,'#38260f',1),(1,'#231708',1)),'x1="0" y1="0" x2="1" y2=".15"'),
        _grad('sdR',((0,'#5a4020',1),(.5,'#38260f',1),(1,'#231708',1)),'x1="1" y1="0" x2="0" y2=".15"'),
@@ -65,19 +72,27 @@ def light_defs():
 def halo(x,y,rx,ry=None,op=1): return f'<ellipse cx="{x:.1f}" cy="{y:.1f}" rx="{rx:.1f}" ry="{ry or rx:.1f}" fill="url(#gl)"'+(f' opacity="{op}"' if op!=1 else '')+'/>'
 def _reach(X,s,h,L=.75):          # where the shadow of a point h above (X,s) lands, as a screen offset from its foot
     d=min(h*L/K,.34/s); s2=1/(1/s-d); return X*(s2-s),K*(s2-s),s2
+def soft_shadow(w,h,s,tan=0):     # like the paper ball's: a dark patch where the thing touches, and a long soft one thrown toward the reader.
+    d=min(h*.75/K,.34/s); L=K*(1/(1/s-d)-s)/s      # in world units, about a foot at 0,0
+    c=min(w*.17,3.4)
+    return (f'<g transform="skewX({math.degrees(math.atan(tan)):.1f})"><ellipse cx="0" cy="{L*.42:.2f}" rx="{w*.6:.2f}" ry="{L*.62+c*.5:.2f}" fill="url(#shl)"/></g>'
+            f'<ellipse cx="0" cy="{c*.12:.2f}" rx="{w*.6:.2f}" ry="{c:.2f}" fill="url(#shk)"/>')
+def cast(X,s,w,h):                # the same for a still object standing at (X,s), w wide and h high in world units
+    x,y=pt(X,s); return f'<g transform="translate({x:.1f} {y:.1f}) scale({s:.3f})">{soft_shadow(w,h,s,X/K)}</g>'
+def foot(x,y,w,s): return f'<ellipse cx="{x:.1f}" cy="{y:.1f}" rx="{w:.1f}" ry="{max(1,min(w*.3,3.4*s)):.1f}" fill="url(#shk)"/>'
 def box_shadow(X0,X1,s,h):
     s2=_reach(0,s,h)[2]; e=1.6
-    soft=poly([pt(X0-e,s),pt(X1+e,s),pt(X1+3*e,s2),pt(X0-3*e,s2)],'url(#shv)',' opacity=".45"')
+    soft=poly([pt(X0-e,s),pt(X1+e,s),pt(X1+3*e,s2),pt(X0-3*e,s2)],'url(#shv)',' opacity=".7"')
     x0,y=pt(X0-1,s); x1,_=pt(X1+1,s)
     if s<.7 or X1-X0<60: soft=''
-    return '<!--S-->'+soft+poly([pt(X0,s),pt(X1,s),pt(X1,1/(1/s2+.03/s)),pt(X0,1/(1/s2+.03/s))],'url(#shv)',' opacity=".75"')+f'<path d="M{x0:.1f} {y+.5*s:.1f} H{x1:.1f}" stroke="{SHADE}" stroke-opacity=".45" stroke-width="{1.7*s:.2f}"/><!--/S-->'
-def pole_shadow(x,y,w,h,op=.8):   # x,y foot on screen; w screen width; h height in world units
+    return '<!--S-->'+soft+poly([pt(X0,s),pt(X1,s),pt(X1,1/(1/s2+.03/s)),pt(X0,1/(1/s2+.03/s))],'url(#shv)',' opacity=".95"')+(foot((x0+x1)/2,y+.6*s,(x1-x0)*.56,s) if s>.55 else '')+f'<path d="M{x0:.1f} {y+.5*s:.1f} H{x1:.1f}" stroke="{SHADE}" stroke-opacity=".45" stroke-width="{1.7*s:.2f}"/><!--/S-->'
+def pole_shadow(x,y,w,h,op=1):   # x,y foot on screen; w screen width; h height in world units
     s=sz(y); dx,dy,_=_reach((x-VPX)/s,s,h)
-    return f'<path d="M{x-w/2:.1f} {y:.1f}H{x+w/2:.1f}L{x+dx+w*.9:.1f} {y+dy:.1f}H{x+dx-w*.9:.1f}Z" fill="url(#shv)" fill-opacity="{op}"/>'
+    return (foot(x,y,max(w*1.15,2.6*s),s) if s>.55 else '')+f'<path d="M{x-w/2:.1f} {y:.1f}H{x+w/2:.1f}L{x+dx+w*.9:.1f} {y+dy:.1f}H{x+dx-w*.9:.1f}Z" fill="url(#shv)" fill-opacity="{op}"/>'
 def tree_shadow(X,s,r):           # in the tree's own units, drawn before it
     dx,dy,_=_reach(X,s,r*2.3); dx/=s; dy/=s
-    return (f'<path d="M-1 0H1L{dx*.6+1.4:.1f} {dy*.6:.1f}H{dx*.6-1.4:.1f}Z" fill="{SHADE}" fill-opacity=".3"/>'
-            f'<ellipse cx="{dx*.6:.1f}" cy="{dy*.6:.1f}" rx="{r*1.15+abs(dx)*.3:.1f}" ry="{dy*.5:.1f}" fill="url(#shc)"/>')
+    return (f'<path d="M-1 0H1L{dx*.6+1.4:.1f} {dy*.6:.1f}H{dx*.6-1.4:.1f}Z" fill="{SHADE}" fill-opacity=".42"/>'
+            f'<ellipse cx="{dx*.6:.1f}" cy="{dy*.6:.1f}" rx="{r*1.15+abs(dx)*.3:.1f}" ry="{dy*.5:.1f}" fill="url(#{"shl" if s>.55 else "shc"})"/>'+(f'<ellipse cx="0" cy=".3" rx="{r*.5:.1f}" ry="{min(r*.14,3):.1f}" fill="url(#shk)"/>' if s>.55 else ''))
 def spot_shadow(x,y,rx,ry,op=1): return f'<ellipse cx="{x:.1f}" cy="{y:.1f}" rx="{rx:.1f}" ry="{ry:.1f}" fill="url(#shc)"'+(f' opacity="{op}"' if op!=1 else '')+'/>'
 def bushes(circles):              # a dark mass, then the tops the sun catches: two shapes, however many bushes
     svg=''.join(circles); arc=lambda x,y,r,a: f'M{x-r*.86*math.cos(a):.1f} {y-r*.86*math.sin(a):.1f}A{r*.86:.1f} {r*.86:.1f} 0 0 1 {x+r*.86*math.cos(a+(.35 if x<VPX else -.35)):.1f} {y-r*.86*math.sin(a+(.35 if x<VPX else -.35)):.1f}'

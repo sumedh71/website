@@ -598,7 +598,7 @@ def yard(X0,s,w):
         tx=X0+w+random.uniform(2,5)
         out.append(tree(tx,s,random.uniform(9,14)))
     if random.random()<.35:
-        x,y=pt(X0+w*.75,s); out.append(f'<g transform="translate({x:.1f} {y+3*s:.1f}) scale({s:.3f})">{car_front(random.choice(("sedan","suv","pickup")))}</g>')
+        x,y=pt(X0+w*.75,s); out.append(f'<g transform="translate({x:.1f} {y+3*s:.1f}) scale({s:.3f})">{car_front(random.choice(("sedan","suv","pickup")),at=(X0+w*.75,s))}</g>')
     if random.random()<.5:
         x0,y=pt(X0-3,s); x1,_=pt(X0+w+3,s)
         out.append(f'<path d="M{x0:.1f} {y+2*s:.1f} H{x1:.1f}" stroke="{LT(.18)}" stroke-width="{2.4*s:.2f}" stroke-dasharray="{.6*s:.2f} {1.6*s:.2f}"/>')
@@ -621,14 +621,17 @@ def tree(X,s,r,kind=None):
     return f'<g transform="translate({x:.1f} {y:.1f}) scale({s:.3f})">{tree_shadow(X,s,r)}{g}</g>'
 
 # ---- car sprites ----
-def car_front(kind='sedan',rear=False): return f'<g transform="scale({FC})">{_car_front(kind,rear)}</g>'
+def car_front(kind='sedan',rear=False,at=None):   # at=(X,s) for a parked car: draws its shadow too
+    return (soft_shadow(30*FC,24*FC,at[1],at[0]/K) if at else '')+f'<g transform="scale({FC})">{_car_front(kind,rear)}</g>'
 def _car_front(kind='sedan',rear=False):
     w={'sedan':28,'suv':30,'pickup':31,'van':30,'truck':36}[kind]; h={'sedan':19,'suv':24,'pickup':25,'van':25,'truck':36}[kind]
     hw=w/2; g=[]
     g.append(f'<rect x="{-hw+2}" y="-4" width="5" height="4" fill="{INK}"/><rect x="{hw-7}" y="-4" width="5" height="4" fill="{INK}"/>')
     body=f'M{-hw} -3 V{-h*.45:.1f} L{-hw+2} {-h*.55:.1f} L{-hw*.72:.1f} {-h:.1f} H{hw*.72:.1f} L{hw-2} {-h*.55:.1f} L{hw} {-h*.45:.1f} V-3Z'
-    g.append(f'<path d="{body}" fill="{random.choice((SIL,DARK,INK,"#4a3217"))}"/>')
-    g.append(f'<path d="M{-hw*.66:.1f} {-h*.93:.1f} H{hw*.66:.1f} L{hw*.82:.1f} {-h*.58:.1f} H{-hw*.82:.1f}Z" fill="{LT(.2)}"/>')
+    g.append(f'<path d="M{-hw*.72:.1f} {-h+.4:.1f} L{-hw*.6:.1f} {-h-3:.1f} H{hw*.6:.1f} L{hw*.72:.1f} {-h+.4:.1f}Z" fill="url(#ctp)"/>')   # the roof, seen from above
+    g.append(f'<path d="{body}" fill="{random.choice((SIL,DARK,INK,"#4a3217"))}"/><path d="{body}" fill="url(#cbV)"/><path d="{body}" fill="url(#cbH)"/>')
+    g.append(f'<path d="M{-hw*.66:.1f} {-h*.93:.1f} H{hw*.66:.1f} L{hw*.82:.1f} {-h*.62:.1f} H{-hw*.82:.1f}Z" fill="{INK}"/><path d="M{-hw*.66:.1f} {-h*.93:.1f} H{hw*.66:.1f} L{hw*.82:.1f} {-h*.62:.1f} H{-hw*.82:.1f}Z" fill="url(#cgl)"/>')
+    g.append(f'<path d="M{-hw*.84:.1f} {-h*.6:.1f} H{hw*.84:.1f} L{hw-.6:.1f} {-h*.47:.1f} H{-hw+.6:.1f}Z" fill="url(#ctp)" fill-opacity=".8"/>')   # bonnet or boot lid, catching the sun
     if not rear:
         g.append(halo(0,-h*.4,hw+6,8,.8)); g.append(f'<rect x="{-hw+1.5}" y="{-h*.44:.1f}" width="5" height="2.4" fill="{LT(.9)}"/><rect x="{hw-6.5}" y="{-h*.44:.1f}" width="5" height="2.4" fill="{LT(.9)}"/>')
         g.append(f'<rect x="{-hw*.45:.1f}" y="{-h*.44:.1f}" width="{hw*.9:.1f}" height="3.4" fill="{INK}"/><path d="M{-hw*.45:.1f} {-h*.44+1.1:.1f} h{hw*.9:.1f} M{-hw*.45:.1f} {-h*.44+2.2:.1f} h{hw*.9:.1f}" stroke="{LT(.25)}" stroke-width=".35"/>')
@@ -645,8 +648,28 @@ def wheel(cx,cy,r):
     return f'<g class="whl"><circle cx="{cx}" cy="{cy}" r="{r}" fill="{INK}"/><circle cx="{cx}" cy="{cy}" r="{r*.62:.2f}" fill="{SIL}" stroke="{LT(.35)}" stroke-width=".5"/><path d="{sp}" stroke="{LT(.35)}" stroke-width=".6"/></g>'
 def lights(fx,fy,rx,ry):
     return halo(fx-1,fy+1,9,6,.8)+halo(rx+1,ry+1,5,4,.4)+f'<rect x="{fx-2.4}" y="{fy}" width="2.4" height="2" fill="{LT(.9)}"/><rect x="{rx}" y="{ry}" width="1.8" height="2.4" fill="{LT(.5)}"/>'
-VS=.5; FC=.4   # side-view and head-on car sprites, relative to the old oversize sprites
-def side(kind): return f'<g transform="scale({VS})">{_side(kind)}</g>'
+VS=.59; FC=.47   # side-view and head-on car sprites, relative to the old oversize sprites; at this size 1 m is about 7.5 units
+def side(kind,at=None):   # at=(X,s) for a parked car: draws its shadow too
+    g=_side(kind); m=re.match(r'<path d="([^"]*)" fill="[^"]*"/>',g)
+    if m:   # roof, bonnet and boot seen from above (the body's outline set back a little, in the sun), then the near side shaded from top to bottom
+        g=f'<g transform="translate(0 -3) scale(.97 1)"><path d="{m[1]}" fill="url(#ctp)"/></g>'+m[0]+f'<path d="{m[1]}" fill="url(#cbV)"/>'+g[m.end():]
+    return (soft_shadow(64*VS,26*VS,at[1],at[0]/K) if at else '')+f'<g transform="scale({VS})">{g}</g>'
+def moving_shade(points,scales,times,dur,begin,w,h,depth=False):   # a moving thing's shadow: it swings round with the sun as it crosses, or lengthens as it nears
+    ts=[];pp=[];ss=[]
+    for i in range(len(times)-1):
+        if times[i+1]-times[i]<1e-6: continue
+        n=max(1,min(6,int(abs(points[i+1][0]-points[i][0])/150)+1)) if not depth else 1
+        for j in range(n):
+            f=j/n; ts.append(times[i]+(times[i+1]-times[i])*f); pp.append([a+(b-a)*f for a,b in zip(points[i],points[i+1])]); ss.append(scales[i]+(scales[i+1]-scales[i])*f)
+    ts.append(times[-1]); pp.append(points[-1]); ss.append(scales[-1]); B=f'begin="{begin}s" dur="{dur}s" repeatCount="indefinite" calcMode="linear" keyTimes="{kt(ts,dur)}"'
+    c=min(w*.17,3.4); L=lambda q: h*.75*q/(1-min(h*.75*q/K,.34))
+    contact=f'<ellipse cx="0" cy="{c*.12:.2f}" rx="{w*.6:.2f}" ry="{c:.2f}" fill="url(#shk)"/>'
+    if depth: anim=f'<animateTransform attributeName="transform" type="scale" {B} values="{";".join(f"1 {L(q):.2f}" for q in ss)}"/>'; oval=f'<ellipse cx="0" cy=".42" rx="{w*.6:.2f}" ry=".75" fill="url(#shl)"/>'
+    else:
+        q=max(ss); anim=f'<animateTransform attributeName="transform" type="skewX" {B} values="{";".join(f"{math.degrees(math.atan2(x-VPX,y-HZ)):.1f}" for x,y in pp)}"/>'
+        oval=f'<ellipse cx="0" cy="{L(q)*.42:.2f}" rx="{w*.6:.2f}" ry="{L(q)*.62+c*.5:.2f}" fill="url(#shl)"/>'
+    return f'<g>{anim}{oval}</g>{contact}'
+SIDE_SH=(64*VS,26*VS); FRONT_SH=(30*FC,24*FC)
 def _side(kind):
     c=random.choice((SIL,DARK,INK,'#4a3217'))
     if kind=='sedan':
@@ -744,7 +767,8 @@ def stroller(c,s,X0,plan,carry=None):
         if tl[0][0]==0 and len(tl)>1 and tl[1][0]==0: tl=tl[1:]
         if not any(v_ for _,v_ in tl): continue
         layers.append((svg,tl))
-    return f'<g filter="url(#rim)">{mover(pts,[s*PK]*len(pts),ts,dur,f"{-random.uniform(0,dur):.1f}",layers)}</g>'
+    beg=f"{-random.uniform(0,dur):.1f}"
+    return mover(pts,[s]*len(pts),ts,dur,beg,[(moving_shade(pts,[s]*len(pts),ts,dur,beg,6,15),None)])+f'<g filter="url(#rim)">{mover(pts,[s*PK]*len(pts),ts,dur,beg,layers)}</g>'
 
 def watertower(X,s):
     x,b=pt(X,s); g=[]
@@ -838,7 +862,7 @@ def street_cars(k):
         t1=abs(stop-start)/v; t2=t1+2.2; t3=t2+abs(end-stop)/v
         pts=[(start,ly),(stop,ly),(stop,ly),(end,ly),(end,ly)]; ts=[0,t1,t2,min(t3,dur),dur]
         svg=side(kind) if d==1 else flipped(side(kind))
-        out.append(mover(pts,[sc_]*5,ts,dur,f'{-random.uniform(0,dur):.1f}',[(svg,None)]))
+        beg=f'{-random.uniform(0,dur):.1f}'; out.append(mover(pts,[sc_]*5,ts,dur,beg,[(moving_shade(pts,[sc_]*5,ts,dur,beg,*SIDE_SH)+svg,None)]))
     out.append(near_sign)
     return ''.join(out)
 for ri,(s,items) in enumerate(rowdraw):
@@ -864,9 +888,9 @@ for ri,(s,items) in enumerate(rowdraw):
         elif kind=='timmies':
             A(building(X0,s,w,meta,24,f_timmies(w,meta),'flat'))
             for k in range(3):
-                x,y=pt(X0-14-k*24,s+.012); A(f'<g transform="translate({x:.1f} {y:.1f}) scale({s*.9:.3f})"><g class="inch" style="animation-delay:{-k*1.5}s">{flipped(side(("sedan","suv","van")[k]))}</g></g>')
+                x,y=pt(X0-16-k*32,s+.012); A(f'<g transform="translate({x:.1f} {y:.1f}) scale({s*.9:.3f})"><g class="inch" style="animation-delay:{-k*1.5}s">{soft_shadow(*SIDE_SH,s,(X0-16-k*32)/K)}{flipped(side(("sedan","suv","van")[k]))}</g></g>')
         elif kind=='shoppers': A(rim(building(X0,s,w,meta,30,f_shoppers(w,meta),'flat',roof_extra=hvac(X0,s,meta,(60,90,120),14))))
-        elif kind=='petro': A(f'<g transform="translate({pt(X0,s)[0]:.1f} {pt(X0,s)[1]:.1f}) scale({s:.3f})">{f_petro(w)}</g>'); x,y=pt(X0+50,s+.01); A(f'<g transform="translate({x:.1f} {y:.1f}) scale({s:.3f})">{side("pickup")}</g>')
+        elif kind=='petro': A(f'<g transform="translate({pt(X0,s)[0]:.1f} {pt(X0,s)[1]:.1f}) scale({s:.3f})">{f_petro(w)}</g>'); x,y=pt(X0+50,s+.01); A(f'<g transform="translate({x:.1f} {y:.1f}) scale({s:.3f})">{side("pickup",(X0+50,s))}</g>')
         elif kind=='freshco':
             sF=s+.012
             A(rim(building(X0,sF,w,meta,30,f_freshco(w,meta),'flat',roof_extra=hvac(X0,sF,meta,(22,48,250,276),14))))
@@ -880,12 +904,12 @@ for ri,(s,items) in enumerate(rowdraw):
             sF=s+.034
             A(rim(building(X0,sF,w,meta,26,f_timmies(w,meta),'flat',roof_extra=hvac(X0,sF,meta,(20,44),10))))
             for k in range(4):
-                x,y=pt(X0-16-k*24,sF+.012); A(f'<g transform="translate({x:.1f} {y:.1f}) scale({sF*.86:.3f})"><g class="inch" style="animation-delay:{-k*1.5}s">{flipped(side(("sedan","suv","van","pickup")[k]))}</g></g>')
+                x,y=pt(X0-18-k*31,sF+.012); A(f'<g transform="translate({x:.1f} {y:.1f}) scale({sF*.86:.3f})"><g class="inch" style="animation-delay:{-k*1.5}s">{soft_shadow(*SIDE_SH,sF,(X0-18-k*31)/K)}{flipped(side(("sedan","suv","van","pickup")[k]))}</g></g>')
         elif kind=='timpad':
             sF=s+.03
             A(rim(building(X0,sF,w,meta,20,f_timpad(w,meta),'flat',roof_extra=hvac(X0,sF,meta,(26,),10))))
             for k in range(4):
-                x,y=pt(X0+w+12-k*22,sF+.016); A(f'<g transform="translate({x:.1f} {y:.1f}) scale({sF*.82:.3f})"><g class="inch" style="animation-delay:{-k*1.5}s">{flipped(side(("sedan","suv","van","pickup")[k]))}</g></g>')
+                x,y=pt(X0+w+14-k*30,sF+.016); A(f'<g transform="translate({x:.1f} {y:.1f}) scale({sF*.82:.3f})"><g class="inch" style="animation-delay:{-k*1.5}s">{soft_shadow(*SIDE_SH,sF,(X0+w+14-k*30)/K)}{flipped(side(("sedan","suv","van","pickup")[k]))}</g></g>')
         elif kind=='church':
             A(building(X0,s,w,meta,60,f_church(w,meta,24),'front',24))
             tx=X0+w+2; A(building(tx,s,14,62,14,f'<rect x="0" y="-62" width="14" height="62" fill="{DARK}"/>'+bricks(0,-62,14,62,3.6)+f'<circle cx="7" cy="-50" r="3.6" fill="{LT(.5)}"/><path d="M7 -50 v-2.6 M7 -50 l2 1" stroke="{INK}" stroke-width=".6"/><path d="M4 -40 v-5 a3 3 0 0 1 6 0 v5z" fill="{INK}"/><path d="M-1 -62 L7 -108 L15 -62Z" fill="{ROOF}"/><path d="M7 -108 v-8 M4 -113 h6" stroke="{LT(.55)}" stroke-width=".9"/>','flat',side_extra='none'))
@@ -905,7 +929,7 @@ for ri,(s,items) in enumerate(rowdraw):
             x,y=pt(X0+(X1-X0)*.3,s+.03); A(f'<g transform="translate({x:.1f} {y:.1f}) scale({s:.3f})"><path d="M-14 0 h28 v-2 h-28z" fill="{LT(.25)}"/></g>'+tree(X0+(X1-X0)*.3,s+.03,6,'maple'))
             for k in range(12):
                 if random.random()<.7:
-                    x,y=pt(X0+(X1-X0)*(k+.5)/12,s+.024); A(f'<g transform="translate({x:.1f} {y:.1f}) scale({s*.9:.3f})">{car_front(random.choice(("sedan","suv","pickup","van")),random.random()<.5)}</g>')
+                    x,y=pt(X0+(X1-X0)*(k+.5)/12,s+.024); A(f'<g transform="translate({x:.1f} {y:.1f}) scale({s*.9:.3f})">{car_front(random.choice(("sedan","suv","pickup","van")),random.random()<.5,at=(X0+(X1-X0)*(k+.5)/12,s))}</g>')
     y=yz(s)+2*s
     hw=cluster_hw(s)
     A(f'<path d="M{800-hw:.0f} {y:.1f} H{800+hw:.0f}" stroke="{LT(.12)}" stroke-width="{1.6*s:.2f}"/>')
@@ -1184,6 +1208,7 @@ def queue_car(lane,i,kind,turn=False):
     pts+= [(q-d*40,Y),(q,Y),(q,Y)]; sc+=[sc0]*3; ts+=[ta,ta+1.6,CYC]
     assert ta+1.6<=CYC, (lane,i,ta)
     QLOG.append((lane,i,round(td,1),round(ta,1)))
+    layers=[(moving_shade(pts,sc,ts,CYC,'0',*(FRONT_SH if i else SIDE_SH),depth=bool(i))+g_,v_) for i,(g_,v_) in enumerate(layers)]
     return layered(pts,sc,ts,CYC,'0',layers)
 for i,(kind,turn) in enumerate((('sedan',False),('semi',False),('suv',True))): pass
 A(queue_car('E',0,'sedan')); A(queue_car('E',1,'suv')); A(queue_car('E',2,'sedan',True))
@@ -1197,10 +1222,10 @@ STOP_N=hwy_s0-.07; STOP_S=hwy_s1+.08
 P1,S1,T1=ease_in_stop(-LANE,.12,STOP_N,0,12)
 turn=[(pt(-LANE,STOP_N),STOP_N,14),(pt(-LANE-2,hwy_s0+.02),hwy_s0+.02,15),((VPX-30,WB_Y),.95,16),((-200,WB_Y),.95,25),((-200,WB_Y),.95,DUR)]
 pts=P1+[p for p,_,_ in turn]; sc=S1+[s for _,s,_ in turn]; ts=T1+[t for _,_,t in turn]
-layered(pts,sc,ts,DUR,'0',[(car_front('suv'),[(0,1),(15.5,0)]),(flipped(side('suv')),[(0,0),(15.5,1)])])
+layered(pts,sc,ts,DUR,'0',[(moving_shade(pts,sc,ts,DUR,'0',*FRONT_SH,depth=True)+car_front('suv'),[(0,1),(15.5,0)]),(moving_shade(pts,sc,ts,DUR,'0',*SIDE_SH)+flipped(side('suv')),[(0,0),(15.5,1)])])
 # A2: southbound straight through (other half of the 48 s loop)
 P2,S2,T2=ease_in_stop(-LANE,.12,STOP_N,0,12); P3,S3,T3=depth_path(-LANE,STOP_N,2.8,14,20,10)
-layered(P2+P3+[P3[-1]],S2+S3+[S3[-1]],T2+T3+[DUR],DUR,'-24',[(car_front('pickup'),None)])
+q=(P2+P3+[P3[-1]],S2+S3+[S3[-1]],T2+T3+[DUR],DUR,'-24'); layered(*q,[(moving_shade(*q,*FRONT_SH,depth=True)+car_front('pickup'),None)])
 # B1/B2: northbound from the foreground, wait at the stop bar, then drive off into town
 HH={'sedan':19,'van':25}; WW={'sedan':28,'van':30}
 def northbound(kind,begin):
@@ -1208,7 +1233,7 @@ def northbound(kind,begin):
     pts=P4+P5+[P5[-1]]; sc=S4+S5+[S5[-1]]; ts=T4+T5+[DUR]
     svg=car_front(kind,True).replace('class="brk"','class="brk"')
     brake=f'<g opacity="0"><animate attributeName="opacity" begin="{begin}s" dur="{DUR}s" repeatCount="indefinite" calcMode="discrete" keyTimes="{kt([0,10,14],DUR)}" values="0;1;0"/>'+svg.split('<rect class="brk"')[0][:0]+f'<g transform="scale({FC})">'+''.join(f'<rect x="{x}" y="{-HH[kind]*.46:.1f}" width="5.6" height="2.8" fill="{LT(1)}"/>' for x in (-WW[kind]/2+1,WW[kind]/2-6.6))+'</g></g>'
-    return layered(pts,sc,ts,DUR,begin,[(svg,[(0,1),(29,0)]),(brake,None)])
+    return layered(pts,sc,ts,DUR,begin,[(moving_shade(pts,sc,ts,DUR,begin,*FRONT_SH,depth=True)+svg,[(0,1),(29,0)]),(brake,None)])
 A(northbound('sedan','0')); A(northbound('van','-24'))
 # ---------------- the buffer between highway and farms ----------------
 # overhead green guide signs on cantilevers above each approach
@@ -1220,6 +1245,7 @@ def guide(xp,lane_y,arm,lines_,w=74):
         yy=lane_y-49+k*11
         g+=T(x0+6,yy,txt,7,SANS,700,.9,'start',fit=w-22)+T(x0+w-6,yy,arrow,8,SANS,800,.9,'end')
     return g
+SH.append(pole_shadow(470,R1+6,3.4,66)); SH.append(pole_shadow(1130,R0-2,3.4,60))
 A(guide(470,EB_Y,1,[('Hwy 6 N  Guelph','&#8592;'),('Hwy 6 S  Hamilton','&#8594;')],88))
 A(guide(1130,WB_Y,-1,[('Hwy 6 N  Guelph','&#8594;'),('Hwy 6 S  Hamilton','&#8592;')],88))
 
@@ -1261,13 +1287,15 @@ for X in (-MAINW-4,MAINW+4):
     A(f'<path d="M{a_[0]:.1f} {a_[1]:.1f} L{b_[0]:.1f} {b_[1]:.1f} L{b_[0]+d*10:.1f} {b_[1]-12:.1f} L{a_[0]+d*8:.1f} {a_[1]-12:.1f}Z" fill="#6a4e29"/><path d="M{a_[0]:.1f} {a_[1]:.1f} L{b_[0]:.1f} {b_[1]:.1f} L{b_[0]+d*10:.1f} {b_[1]-12:.1f} L{a_[0]+d*8:.1f} {a_[1]-12:.1f}Z" fill="url(#gK)"/><path d="M{a_[0]+d*2:.1f} {a_[1]-4:.1f} L{b_[0]+d*2:.1f} {b_[1]-4:.1f} M{a_[0]+d*5:.1f} {a_[1]-8:.1f} L{b_[0]+d*6:.1f} {b_[1]-8:.1f}" stroke="{SIL}" stroke-width=".6"/>')
 
 ES=1.27
+A(cast(-146,1.25,32,24)+cast(-120,1.25,8,14))
 # produce stand
 x,y=pt(-160,1.25)
 A(f'<g transform="translate({x:.1f} {y:.1f}) scale(1.25)"><path d="M-2 -18 L14 -26 L30 -18Z" fill="{ROOF}"/><path d="M0 -18 V0 M28 -18 V0" stroke="{INK}" stroke-width="1.4"/><rect x="1" y="-8" width="26" height="5" fill="#5a4121"/>'
   +''.join(f'<circle cx="{3+i*3.2}" cy="-9.4" r="1.6" fill="{LT(.35) if i%2 else WOOL}"/>' for i in range(8))
   +f'<path d="M36 0 L40 -14 L44 0 M37 -6 h6" stroke="{INK}" stroke-width=".8" fill="{LT(.75)}"/>'+T(40,-8,'SWEET',2.2,SANS,900,fill=INK)+T(40,-5,'CORN',2.2,SANS,900,fill=INK)+'</g>')
-x,y=pt(-252,1.27); A(f'<g transform="translate({x:.1f} {y:.1f}) scale({1.27*1.1:.3f})">{side("pickup")}</g>')
+x,y=pt(-252,1.27); A(f'<g transform="translate({x:.1f} {y:.1f}) scale({1.27*1.1:.3f})">{side("pickup",(-252,1.27))}</g>')
 # garden centre / nursery
+A(''.join(cast(70+(k*30+13)*.99,1.25,27,18) for k in range(3))+cast(182,1.25,40,16)+cast(44,1.25,12,8))
 x,y=pt(70,1.25)
 hoops=''.join(f'<path d="M{k*30} 0 V-10 C{k*30} -22 {k*30+26} -22 {k*30+26} -10 V0Z" fill="{LT(.2)}" stroke="{LT(.4)}" stroke-width=".6"/><path d="'+' '.join(f'M{k*30+j*5} -1 V{-10-6*math.sin(math.pi*j*5/26):.1f}' for j in range(1,6))+f'" stroke="{LT(.2)}" stroke-width=".4"/>' for k in range(3))
 pots=''.join(f'<path d="M{100+c*7+(r%2)*3} {-r*4} l2.4 -8 l2.4 8z" fill="#2a1b0b"/>' for r in range(3) for c in range(5))
@@ -1283,16 +1311,19 @@ q=[pt(225,1.23),pt(380,1.23),pt(380,1.33),pt(225,1.33)]
 A(poly(q,'#5e4523')+f'<path d="'+' '.join(f'M{pt(225,1.24+.01*k)[0]+random.uniform(0,30):.1f} {pt(225,1.24+.01*k)[1]:.1f} q30 -3 60 0' for k in range(8))+f'" stroke="{SIL}" stroke-width=".6" fill="none"/>')
 A(f'<path d="M{P([pt(225,1.335),pt(380,1.335)])}" stroke="{INK}" stroke-width="1.6"/>'+''.join(f'<path d="M{pt(X,1.335)[0]:.1f} {pt(X,1.335)[1]:.1f} v-7" stroke="{INK}" stroke-width=".8"/>' for X in range(225,381,12)))
 # topsoil pile and orange snow fencing (lattice) on wooden stakes around the stripped lot
+A(cast(287,1.285,44,14))
 x,y=pt(285,1.285); A(f'<path d="M{x-26:.1f} {y:.1f} Q{x-14:.1f} {y-18:.1f} {x:.1f} {y-20:.1f} Q{x+14:.1f} {y-18:.1f} {x+30:.1f} {y:.1f}Z" fill="#5a3f1e"/><path d="M{x-14:.1f} {y-8:.1f} q8 -4 16 -2 M{x-4:.1f} {y-15:.1f} q6 -2 10 0" stroke="{SIL}" stroke-width=".6" fill="none"/>')
 for X0,X1 in ((225,225),(380,380)):
     a_,b_=pt(X0,1.235),pt(X0,1.33)
     A(f'<path d="M{a_[0]:.1f} {a_[1]-1:.1f} L{b_[0]:.1f} {b_[1]-1:.1f} L{b_[0]:.1f} {b_[1]-10:.1f} L{a_[0]:.1f} {a_[1]-8:.1f}Z" fill="url(#snowf)" stroke="{LT(.5)}" stroke-width=".5"/>'+''.join(f'<path d="M{pt(X0,q)[0]:.1f} {yz(q):.1f} v{-11*q:.1f}" stroke="{INK}" stroke-width="1"/>' for q in (1.235,1.265,1.3,1.33)))
 a_,b_=pt(225,1.235),pt(380,1.235)
 A(f'<rect x="{a_[0]:.1f}" y="{a_[1]-9:.1f}" width="{b_[0]-a_[0]:.1f}" height="8" fill="url(#snowf)" stroke="{LT(.5)}" stroke-width=".5"/>'+''.join(f'<path d="M{pt(X,1.235)[0]:.1f} {a_[1]:.1f} v-10" stroke="{INK}" stroke-width="1"/>' for X in range(225,381,26)))
+A(cast(328,1.3,38,24))
 x,y=pt(330,1.3)
 A(f'<g transform="translate({x:.1f} {y:.1f}) scale(1.3)"><rect x="-22" y="-9" width="30" height="7" rx="3" fill="{INK}"/><path d="M-21 -5.5 h28" stroke="{LT(.25)}" stroke-width="2.4" stroke-dasharray="1.4 1.4"/>'
   f'<path d="M-18 -9 V-22 H-4 L0 -16 V-9Z" fill="{WOOL}"/><rect x="-16" y="-20" width="8" height="6" fill="{LT(.2)}"/><path d="M-1 -16 L14 -30 L24 -18" stroke="{WOOL}" stroke-width="3" fill="none" stroke-linejoin="round"/>'
   f'<path d="M22 -20 l6 4 l-2 6 l-8 -2z" fill="{INK}"/><path d="M-1 -16 L14 -30 L24 -18" stroke="{SIL}" stroke-width=".5" fill="none"/></g>')
+A(cast(245,1.29,30,30))
 x,y=pt(245,1.29)
 A(f'<g transform="translate({x:.1f} {y:.1f}) scale(1.28)"><path d="M-12 0 V-16 M12 0 V-16" stroke="{INK}" stroke-width="1.4"/><rect x="-17" y="-34" width="34" height="20" fill="{LT(.75)}" stroke="{INK}" stroke-width=".6"/>'
   +T(0,-29.5,'FUTURE HOME OF',3,SANS,800,fill=INK)+T(0,-25,'CLAPPISON',4.2,SERIF,800,fill=INK)+T(0,-21,'BUSINESS PARK',3.3,SERIF,800,fill=INK)+T(0,-16.6,'COMMERCIAL EXPANSION',2,SANS,700,fill=INK)+'</g>')
@@ -1349,9 +1380,10 @@ xc,yc=pt(X0+w_/2,FS); r=w_/2*FS
 A(f'<rect x="{xc-r*.45:.1f}" y="{yc-r*.7:.1f}" width="{r*.9:.1f}" height="{r*.7:.1f}" fill="{INK}"/><path d="'+' '.join(f'M{xc-r*.45:.1f} {yc-r*.7+i*2.4:.1f} h{r*.9:.1f}' for i in range(1,int(r*.7/2.4)))+f'" stroke="{LT(.15)}" stroke-width=".5"/>')
 # farmhouse + parked flatbed trailer + pickup
 A(building(-580,FS,40,30,18,f_house2(40,30,12),'side',12))
+A(cast(-254,FS+.06,56,10))
 x,y=pt(-245,FS+.06)
 A(f'<g transform="translate({x:.1f} {y:.1f}) scale({FS*.9:.3f})"><rect x="-40" y="-10" width="60" height="3" fill="{SIL}"/><path d="M20 -10 L28 -16 H34 V-12" stroke="{SIL}" stroke-width="2" fill="none"/><path d="M-40 -7 h60" stroke="{LT(.3)}" stroke-width=".6"/>'+wheel(-28,-4,3.6)+wheel(-18,-4,3.6)+'</g>')
-x,b=pt(-395,FS+.07); A(f'<g transform="translate({x:.1f} {b:.1f}) scale({(FS+.07)*1.1:.3f})">{side("pickup")}</g>')
+x,b=pt(-395,FS+.07); A(f'<g transform="translate({x:.1f} {b:.1f}) scale({(FS+.07)*1.1:.3f})">{side("pickup",(-395,FS+.07))}</g>')
 # cedar windbreak behind the paddock
 A(''.join(pole_shadow(*pt(X,1.62),13,24,.7) for X in range(110,430,13)))
 A(''.join(f'<g transform="translate({pt(X,1.62)[0]:.1f} {pt(X,1.62)[1]:.1f}) scale(1.6)"><path d="M0 -26 C4 -18 5 -8 4 0 H-4 C-5 -8 -4 -18 0 -26Z" fill="url(#lfR)"/><path d="M0 -22 l2 3 M0 -16 l-2 3 M0 -10 l2 3" stroke="{LT(.07)}" stroke-width=".6"/></g>' for X in range(110,430,13)))
@@ -1369,6 +1401,7 @@ A(building(282,1.64,90,20,16,f'<rect x="0" y="-20" width="90" height="20" fill="
 for X,s_ in ((-200,1.62),(-170,1.66),(-140,1.6)):
     x,y=pt(X,s_); k=s_*.9; A(pole_shadow(x-2*k,y,24*k,18))
     A(f'<g transform="translate({x:.1f} {y:.1f}) scale({k:.3f})"><rect x="-13" y="-18" width="20" height="18" fill="#4f3519"/><ellipse cx="7" cy="-9" rx="6" ry="9" fill="{WOOL}"/><ellipse cx="7" cy="-9" rx="4" ry="6" fill="none" stroke="{SIL}" stroke-width=".7"/><ellipse cx="7" cy="-9" rx="1.8" ry="2.8" fill="none" stroke="{SIL}" stroke-width=".7"/><path d="M-13 -18 h20" stroke="{LT(.25)}"/></g>')
+A(cast(-110,1.6,34,16))
 x,y=pt(-110,1.6); A(f'<g transform="translate({x:.1f} {y:.1f}) scale(1.4)">'+''.join(f'<rect x="{c*12-18}" y="{-r*6-6}" width="12" height="6" fill="{WOOL}" stroke="{SIL}" stroke-width=".5"/>' for r in range(3) for c in range(3-r))+'</g>')
 for k in range(6):
     x,y=pt(262+k*16,1.98); A(pole_shadow(x+1,y,24,12)); A(f'<g transform="translate({x:.1f} {y:.1f}) scale(1.85)"><rect x="-6" y="-12" width="12" height="12" rx="1" fill="{LT(.36)}"/><ellipse cx="6" cy="-6" rx="3.4" ry="6" fill="{LT(.46)}"/><path d="M-6 -9 h12 M-6 -3 h12" stroke="{LT(.3)}" stroke-width=".4"/></g>')
@@ -1377,14 +1410,18 @@ A(stroller(FARMER,1.585,-438,[('to',-332),('wait',3),('turn',),('to',-438),('wai
 # a hand walks the length of the stable, stops at a stall, and walks back
 A(stroller(HAND,1.68,232,[('to',322),('wait',4),('to',392),('wait',1.5),('turn',),('to',232),('wait',2),('turn',)]))
 # paddock fence (east) and field fence (west), in perspective
+def fence_shadow(posts,w):
+    q=[(pt(X,s),_reach(X,s,12)) for X,s in posts]
+    return (f'<path d="'+''.join(f'M{x-w*s:.1f} {y:.1f}h{2*w*s:.1f}l{r[0]:.1f} {r[1]:.1f}h{-2*w*s:.1f}Z' for (x,y),r in q for s in [sz(y)])+f'" fill="{SHADE}" fill-opacity=".5"/>'
+            +f'<path d="'+''.join(f'M{a[0]+ra[0]*f:.1f} {a[1]+ra[1]*f:.1f}L{b[0]+rb[0]*f:.1f} {b[1]+rb[1]*f:.1f}' for (a,ra),(b,rb) in zip(q,q[1:]) for f in (.42,.84))+f'" stroke="{SHADE}" stroke-opacity=".38" stroke-width="2" fill="none"/>')
 def fence(X0,X1,s,step=34):
-    out=[];xs=list(range(int(X0),int(X1)+1,step))
+    out=[];xs=list(range(int(X0),int(X1)+1,step)); out.append(fence_shadow([(X,s) for X in xs],1.1))
     a=pt(X0,s,10); b=pt(X1,s,10); c=pt(X0,s,5); d=pt(X1,s,5)
     out.append(f'<path d="M{a[0]:.1f} {a[1]:.1f} L{b[0]:.1f} {b[1]:.1f} M{c[0]:.1f} {c[1]:.1f} L{d[0]:.1f} {d[1]:.1f}" stroke="{LT(.4)}" stroke-width="{1.4*s:.2f}"/>')
     for X in xs: x,y=pt(X,s); out.append(f'<rect x="{x-1.1*s:.1f}" y="{y-12*s:.1f}" width="{2.2*s:.1f}" height="{12*s:.1f}" fill="{INK}"/>')
     return ''.join(out)
 def fence_depth(X,s0,s1,n=6):
-    out=[]
+    out=[fence_shadow([(X,1/(1/s0+(1/s1-1/s0)*i/n)) for i in range(n+1)],1.1)]
     a=pt(X,s0,10); b=pt(X,s1,10); c=pt(X,s0,5); d=pt(X,s1,5)
     out.append(f'<path d="M{a[0]:.1f} {a[1]:.1f} L{b[0]:.1f} {b[1]:.1f} M{c[0]:.1f} {c[1]:.1f} L{d[0]:.1f} {d[1]:.1f}" stroke="{LT(.4)}" stroke-width="1.2"/>')
     for i in range(n+1):
@@ -1396,9 +1433,11 @@ ga,gb=pt(-450,1.74),pt(-410,1.74)
 A(poly([pt(-450,1.6),pt(-410,1.6),pt(-410,1.745),pt(-450,1.745)],'#5a4121'))
 A(f'<path d="M{ga[0]:.1f} {ga[1]-11*1.74:.1f} H{gb[0]:.1f} M{ga[0]:.1f} {ga[1]-7.5*1.74:.1f} H{gb[0]:.1f} M{ga[0]:.1f} {ga[1]-4*1.74:.1f} H{gb[0]:.1f}" stroke="{LT(.6)}" stroke-width="1.6"/><path d="M{ga[0]:.1f} {ga[1]-11*1.74:.1f} L{(ga[0]+gb[0])/2:.1f} {ga[1]-4*1.74:.1f} L{gb[0]:.1f} {ga[1]-11*1.74:.1f}" stroke="{LT(.5)}" stroke-width=".9" fill="none"/>'
   +f'<rect x="{ga[0]-2.6:.1f}" y="{ga[1]-14*1.74:.1f}" width="5.2" height="{14*1.74:.1f}" fill="{INK}"/><rect x="{gb[0]-2.6:.1f}" y="{gb[1]-14*1.74:.1f}" width="5.2" height="{14*1.74:.1f}" fill="{INK}"/>')
+A(cast(-460,1.78,5,22)+cast(-398,1.78,8,15))
 x,y=pt(-460,1.78); A(f'<g transform="translate({x:.1f} {y:.1f}) scale(1.75)"><path d="M0 0 V-12" stroke="{INK}" stroke-width=".9"/><rect x="-2" y="-24" width="4" height="12.4" fill="{SIGN}" stroke="{LT(.7)}" stroke-width=".4"/>'+''.join(T(0,-21.2+j*2.9,ch,2.8,SANS,800,.95) for j,ch in enumerate('1263'))+'</g>')
 x,y=pt(-398,1.78); A(f'<g transform="translate({x:.1f} {y:.1f}) scale(1.75)"><path d="M0 0 V-11" stroke="#6a5030" stroke-width="2"/><path d="M-4 -11 h8" stroke="#6a5030" stroke-width="1.4"/><path d="M-5 -12 V-15.4 a5 3.8 0 0 1 10 0 V-12Z" fill="{LT(.55)}" stroke="{INK}" stroke-width=".4"/><path d="M-5 -14 h10" stroke="{LT(.8)}" stroke-width=".4"/><path d="M3.6 -14.6 v-5 h3" stroke="{INK}" fill="none" stroke-width=".8"/></g>')
 # galvanized water trough in the horse paddock
+A(cast(220,1.9,24,8))
 x,y=pt(220,1.9); A(f'<g transform="translate({x:.1f} {y:.1f}) scale(1.7)"><path d="M-12 -7 H12 L10 0 H-10Z" fill="{LT(.45)}" stroke="{INK}" stroke-width=".5"/><path d="M-12 -7 H12" stroke="{LT(.8)}" stroke-width=".8"/><path d="M-11 -5.4 H11" stroke="{LT(.25)}" stroke-width=".5"/><path d="M-9 -3 h18 M-9 -1.2 h18" stroke="{LT(.3)}" stroke-width=".3"/></g>')
 
 def loader():
@@ -1430,7 +1469,7 @@ def tractor_loop():
     side_=loader()
     layers=[(flipped(side_),[(0,1),(22.8,0),(51.2,1)]),(loader_front(),[(0,0),(22.8,1),(25.2,0)]),
             (side_,[(0,0),(25.2,1),(48.8,0)]),(loader_rear(),[(0,0),(48.8,1),(51.2,0)])]
-    return f'<g filter="url(#rim)">{mover(pts,sc,ts,52,"-9",layers)}</g>'
+    return mover(pts,[q/.42 for q in sc],ts,52,"-9",[(moving_shade(pts,[q/.42 for q in sc],ts,52,"-9",30,20),None)])+f'<g filter="url(#rim)">{mover(pts,sc,ts,52,"-9",layers)}</g>'
 items.append((2.02,tractor_loop()))
 # a young hand crosses the east hayfield to the water trough and back
 items.append((2.0,stroller(YOUTH,2.0,142,[('to',236),('wait',3),('turn',),('to',142),('wait',2),('turn',)])))
@@ -1457,6 +1496,7 @@ A(f'<path d="M{ox-10} {ob} C{ox-8} {ob-40} {ox-6} {ob-80} {ox-4} {ob-110} L{ox-3
   f'<g class="sway" style="will-change:transform"><g fill="#24180a">{can}{oak_dark}</g><path d="{oak_mid}" fill="#38260f"/><path d="{oak_lit}" fill="#a06a2a" fill-opacity=".55"/></g>'
   f'<g class="swing" style="transform-origin:{ox-30}px {ob-104}px"><path d="M{ox-30} {ob-104} v26" stroke="{LT(.4)}" stroke-width=".8"/><ellipse cx="{ox-30}" cy="{ob-72}" rx="7" ry="6" fill="none" stroke="{INK}" stroke-width="3"/></g>')
 # mailbox at the farm lane
+A(cast(-318,1.24,8,16))
 x,y=pt(-318,1.24); A(f'<g transform="translate({x:.1f} {y:.1f}) scale(1.6)"><path d="M0 0 V-12" stroke="{INK}" stroke-width="1.4"/><path d="M-5 -12 V-16 a5 4 0 0 1 10 0 V-12Z" fill="{SIL}" stroke="{LT(.3)}" stroke-width=".5"/><path d="M4 -15 v-5 h3" stroke="{LT(.45)}" fill="none" stroke-width=".7"/></g>')
 
 o=[('<g>'+''.join(SLOTS[x[2:-2]])+'</g>') if x in ('@@L1@@','@@H@@','@@L3@@') else x for x in o]
