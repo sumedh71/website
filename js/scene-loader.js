@@ -1,13 +1,12 @@
-// Loads the About me campsite (three.js + js/scene.js) only when its card scrolls into view. The card shows a still
-// picture of the scene until the live one is ready. Other pages never download three.js.
+// Loads the About me campsite (three.js + js/scene.js + its baked files). The still picture in the card shows at once; the
+// live scene is fetched as soon as the card is on screen or getting near it, and takes over when its first frame is ready.
+// Other pages never download three.js, except when the visitor reaches for the About me link.
 const stage = document.getElementById('stage');
 if (stage) {
-  const io = new IntersectionObserver(entries => {
-    if (!entries.some(e => e.isIntersecting)) return;   // a hidden page (display:none) never intersects
-    io.disconnect();
-    // the background goes first (it is the bigger download); the scene follows once it is live, or after 4 s at most
-    const ready = window.farmLive ? Promise.resolve() : new Promise(r => { document.addEventListener('farm-live', r, { once: true }); setTimeout(r, 4000); });
-    ready.then(() => import('./scene.js?v=2')).catch(() => { const l = document.getElementById('load'); if (l) l.textContent = 'The 3D scene could not load here.'; });
-  }, { rootMargin: '200px 0px' });
+  let begun = false;
+  const begin = () => { if (begun) return; begun = true; io.disconnect(); window.sceneBegun = true;
+    window.stillShown.then(() => import('./scene.js?v=3')).catch(() => { const n = document.getElementById('load-note'); if (n){ n.textContent = 'The 3D scene could not load here.'; n.parentElement.classList.add('off'); } }); };
+  const io = new IntersectionObserver(entries => { if (entries.some(e => e.isIntersecting)) begin(); }, { rootMargin: '900px 0px' });   // a hidden page (display:none) never intersects
   io.observe(stage);
+  const link = document.querySelector('nav a[data-page=about]'); ['pointerenter', 'touchstart', 'focus'].forEach(e => link.addEventListener(e, () => window.preloadScene && window.preloadScene(), { once: true, passive: true }));
 }

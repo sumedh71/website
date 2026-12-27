@@ -1,5 +1,5 @@
 // Realism layer for the About me campsite (js/scene.js): quality tiers, additions to three's own light shaders,
-// baked contact shadows, the ground, the pond, and selective bloom. Everything static is worked out once at start-up;
+// contact shadows, the ground, the pond, and selective bloom. What is static is baked ahead of time (tools/background/bake_scene.mjs);
 // per frame there is only the (small, occasional) pond reflection and the (quarter-size) bloom.
 import * as T from 'three';
 
@@ -22,14 +22,21 @@ export function pickTier(renderer){
 
 // ---------- additions to the built-in light shaders ----------
 // Switched per material with `defines`, so no extra uniforms or custom materials are needed:
-//   GRIME     how much layered noise breaks up colour and roughness (0..1)
-//   THIN      light passes through from behind (canvas, leaves, blades): the share that comes through
+//   GRIME     layered noise breaks up colour and roughness (how much, 0..1: uGT.x)
+//   THIN      light passes through from behind (canvas, leaves, blades; the share that comes through: uGT.y)
 //   EMBER     glow gathers in the cracks of coals
 //   NORIM     no sunset rim (ground, grass)
+// The two amounts are uniforms, not defines, so materials that differ only in them share one compiled shader.
+const NOGT = new T.Vector2(), giveGT = (m, sh) => { sh.uniforms.uGT = { value: m.userData.gt || NOGT }; };
+function tuned(sh){ giveGT(this, sh); }
+export function tune(m, grime, thin){ if (!grime && !thin) return m; m.userData.gt = new T.Vector2(grime || 0, thin || 0); if (grime) m.defines.GRIME = ''; if (thin) m.defines.THIN = ''; m.onBeforeCompile = tuned; return m; }
 const f3 = v => `vec3(${v.x.toFixed(5)},${v.y.toFixed(5)},${v.z.toFixed(5)})`;
 export function installShading(SUN){
   const C = T.ShaderChunk, swap = (k, a, b) => { if (!C[k].includes(a)) throw new Error('shader chunk changed: ' + k); C[k] = C[k].split(a).join(b); };
   C.roughnessmap_pars_fragment += `
+    #if defined(GRIME) || defined(THIN)
+    uniform vec2 uGT;
+    #endif
     #if defined(GRIME) || defined(EMBER)
     float h3(vec3 p){ p = fract(p*vec3(.1031,.1030,.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y)*p.z); }
     float n3(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3. - 2.*f);
@@ -38,7 +45,7 @@ export function installShading(SUN){
   C.roughnessmap_fragment += `
     #ifdef GRIME
     { vec3 gp = cameraPosition - vViewPosition*mat3(viewMatrix); float gn = n3(gp*5.3)*.6 + n3(gp*23.)*.4;
-      diffuseColor.rgb *= 1. + (gn - .5)*float(GRIME); roughnessFactor = clamp(roughnessFactor*(1. + (gn - .5)*float(GRIME)*1.3), .04, 1.); }
+      diffuseColor.rgb *= 1. + (gn - .5)*uGT.x; roughnessFactor = clamp(roughnessFactor*(1. + (gn - .5)*uGT.x*1.3), .04, 1.); }
     #endif`;
   C.emissivemap_fragment += `
     #ifdef EMBER
@@ -47,7 +54,7 @@ export function installShading(SUN){
   // light through thin things: what falls on the far side comes out of this one, tinted by the material
   const L = C.lights_fragment_begin, at = L.indexOf('#if ( NUM_DIR_LIGHTS > 0 )'), call = 'RE_Direct( directLight, geometryPosition', thin = `
     #ifdef THIN
-    reflectedLight.directDiffuse += directLight.color * diffuseColor.rgb * (float(THIN) * RECIPROCAL_PI) * saturate(.12 - dot(geometryNormal, directLight.direction));
+    reflectedLight.directDiffuse += directLight.color * diffuseColor.rgb * (uGT.y * RECIPROCAL_PI) * saturate(.12 - dot(geometryNormal, directLight.direction));
     #endif
     `, sun = `
     #if UNROLLED_LOOP_INDEX == 0
@@ -119,8 +126,9 @@ export function makeWorld({ renderer, scene, Q, SUN, noise, calm }){
     renderer.setRenderTarget(a); renderer.clear(); renderer.render(scene, c); scene.overrideMaterial = null; hidden.forEach((o, i) => o.visible = vis[i]);
     const m = quad(`uniform sampler2D t; uniform vec2 d; varying vec2 vUv; void main(){ float r = 0., g = 0., s = 0.; for (int i = -6; i <= 6; i++){ float k = exp(-float(i*i)/14.); r += texture2D(t, vUv + d*float(i)*.45).r*k; g += texture2D(t, vUv + d*float(i)*3.2).g*k; s += k; } gl_FragColor = vec4(r/s, g/s, 0., 1.); }`, { t: { value: null }, d: { value: new T.Vector2() } });
     const px = w/1024; for (let i = 0; i < 2; i++){ m.pass(a, b, { t: a.texture, d: [px/w, 0] }, b); m.pass(b, a, { t: b.texture, d: [0, px/h] }, a); } m.pass(a, b, { t: a.texture, d: [px*.3/w, 0] }, b);
-    renderer.setRenderTarget(null); near.dispose(); m.dispose(); a.dispose(); scene.background = bg; scene.environment = env; U.uContact.value = b.texture;
+    renderer.setRenderTarget(null); near.dispose(); m.dispose(); a.dispose(); scene.background = bg; scene.environment = env; U.uContact.value = b.texture; return b;
   }
+  const setScene = s => { scene = s; };
   // full-screen pass helper
   function quad(fs, uniforms, extra = {}){
     const mat = new T.ShaderMaterial({ uniforms, depthTest: false, depthWrite: false, toneMapped: false, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: fs, ...extra });
@@ -135,6 +143,7 @@ export function makeWorld({ renderer, scene, Q, SUN, noise, calm }){
   // worn to packed dirt round the fire, ashy by the ring, damp in patches and at the water's edge
   function groundMaterial(m, inPond){
     m.defines = { ...m.defines, GROUND: '', NORIM: '', ...(inPond ? { BASIN: '' } : {}) };
+    m.userData.hook = ['ground', inPond ? 1 : 0];
     m.onBeforeCompile = sh => { Object.assign(sh.uniforms, U);
       sh.vertexShader = 'varying vec3 vWP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vWP = position;');
       sh.fragmentShader = 'varying vec3 vWP; uniform sampler2D uNoise, uContact;\n' + POND_GLSL + '\n#ifdef BASIN\n' + CAUSTIC_GLSL + '\n#endif\n' + sh.fragmentShader
@@ -173,7 +182,7 @@ export function makeWorld({ renderer, scene, Q, SUN, noise, calm }){
     return m;
   }
   // stones that stand in the water take the same light and wetness
-  function wetStone(m){ m.onBeforeCompile = sh => { Object.assign(sh.uniforms, U); sh.vertexShader = 'varying vec3 vWP;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vWP = (modelMatrix*vec4(transformed,1.)).xyz;');
+  function wetStone(m){ m.userData.hook = ['wet']; m.onBeforeCompile = sh => { giveGT(m, sh); Object.assign(sh.uniforms, U); sh.vertexShader = 'varying vec3 vWP;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vWP = (modelMatrix*vec4(transformed,1.)).xyz;');
       sh.fragmentShader = 'varying vec3 vWP;\n' + CAUSTIC_GLSL + '\n' + sh.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight = underwater(outgoingLight, vWP);\n#include <opaque_fragment>'); }; m.customProgramCacheKey = () => 'wetstone'; return m; }
 
   // ---------- water ----------
@@ -185,15 +194,21 @@ export function makeWorld({ renderer, scene, Q, SUN, noise, calm }){
       const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setAttribute('depth', new T.Float32BufferAttribute(dep, 1)); g.setIndex(idx); g.computeVertexNormals(); return g; };
     const ss = (a, b, v) => { v = Math.min(1, Math.max(0, (v - a)/(b - a))); return v*v*(3 - 2*v); };
     const bank = (x, z) => groundY(x, z) - POND.depth*Math.pow(1 - ss(.0, 1.0, pondR(x, z)), .85);
-    let lvl = 1e9; for (let i = 0; i < 64; i++){ const t = i/64*Math.PI*2; lvl = Math.min(lvl, groundY(POND.x + Math.cos(t)*POND.rx, POND.z + Math.sin(t)*POND.rz)); } lvl -= .016; U.uWater.value = lvl;
+    let lvl = 1e9; for (let i = 0; i < 64; i++){ const t = i/64*Math.PI*2; lvl = Math.min(lvl, groundY(POND.x + Math.cos(t)*POND.rx, POND.z + Math.sin(t)*POND.rz)); } lvl -= .016;
     const bankG = disc((x, z) => [bank(x, z), 0]), topG = disc((x, z) => [lvl, lvl - bank(x, z)]);
+    const topS = surface(lvl, rippleTex), top = new T.Mesh(topG, topS.mat); top.renderOrder = 2;
+    return { ...topS, bankG, top, bank };
+  }
+  // everything about the water but its shape
+  function surface(lvl, rippleTex){
+    U.uWater.value = lvl;
     // planar reflection: the camera mirrored in the surface draws only what matters (sky, clouds, trees, tent, chairs, fire) small
     const rt = Q.reflect ? new T.WebGLRenderTarget(Q.reflect, Math.round(Q.reflect*.6), { type: T.HalfFloatType }) : null, rc = new T.PerspectiveCamera(), M = new T.Matrix4(); rc.layers.set(LAYER.reflect);
-    let far = null; const uni = { ...U, tR: { value: rt && rt.texture }, uM: { value: M }, uRip: { value: rippleTex }, uFire: { value: new T.Vector3(0, .5, .6) }, uFireK: { value: 1 } };
+    let far = null; const uni = { ...U, tR: { value: rt && rt.texture }, uRk: { value: 1 }, uM: { value: M }, uRip: { value: rippleTex }, uFire: { value: new T.Vector3(0, .5, .6) }, uFireK: { value: 1 } };
     const mk = extra => new T.ShaderMaterial({ transparent: true, depthWrite: false, defines: { ...(rt ? { LIVE: '' } : {}), ...extra },
       uniforms: uni,
       vertexShader: 'attribute float depth; uniform mat4 uM; varying vec3 vWP; varying float vD; varying vec4 vR; void main(){ vWP = position; vD = depth; vR = uM*vec4(position,1.); gl_Position = projectionMatrix*viewMatrix*vec4(position,1.); }',
-      fragmentShader: `uniform sampler2D tR, uRip; uniform float uT, uFireK; uniform vec3 uFire; varying vec3 vWP; varying float vD; varying vec4 vR;
+      fragmentShader: `uniform sampler2D tR, uRip; uniform float uT, uFireK, uRk; uniform vec3 uFire; varying vec3 vWP; varying float vD; varying vec4 vR;
         void main(){ if (vD <= 0.) discard; vec2 p = vWP.xz;
           #ifdef STREAM
           vec2 w = texture2D(uRip, p*vec2(.09, .2) + vec2(-uT*.016, uT*.002)).xy + texture2D(uRip, p*vec2(.24, .5) + vec2(-uT*.03, -uT*.004)).xy - 1.; vec2 push = vec2(.007, .03);   // long ripples drawn out by the current; far off, they shift the picture less
@@ -207,7 +222,7 @@ export function makeWorld({ renderer, scene, Q, SUN, noise, calm }){
           #ifdef STREAM
           at.y -= .075;   // seen this flat, ripples turn mostly toward the viewer and mirror higher sky than still water would
           #endif
-          vec3 refl = min(texture2D(tR, at).rgb, vec3(4.));
+          vec3 refl = min(texture2D(tR, at).rgb*uRk, vec3(4.));
           #else
           vec3 refl = mix(vec3(.62,.27,.09), vec3(.2,.09,.085), smoothstep(.05,.6,R.y));   // low tier: the sky's own gradient
           #ifdef STREAM
@@ -221,18 +236,20 @@ export function makeWorld({ renderer, scene, Q, SUN, noise, calm }){
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }` });
-    const mat = mk({}), top = new T.Mesh(topG, mat); top.renderOrder = 2; let n = 0; const last = new T.Matrix4(), box = new T.Sphere(new T.Vector3(POND.x, lvl, POND.z), 1.5), fr = new T.Frustum(), pv = new T.Matrix4(), q = new T.Quaternion(), dir = new T.Vector3(), upv = new T.Vector3();
+    const mat = mk({}); mat.userData.sp = ['water']; let n = 0, still = false; const last = new T.Matrix4(), box = new T.Sphere(new T.Vector3(POND.x, lvl, POND.z), 1.5), fr = new T.Frustum(), pv = new T.Matrix4(), q = new T.Quaternion(), dir = new T.Vector3(), upv = new T.Vector3();
     const BIAS = new T.Matrix4().set(.5,0,0,.5, 0,.5,0,.5, 0,0,.5,.5, 0,0,0,1);
     function reflect(cam){
-      if (!rt || !Q.reflect) return; cam.updateMatrixWorld(); fr.setFromProjectionMatrix(pv.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); if (!fr.intersectsSphere(box) && !(far && fr.intersectsBox(far))) return;
+      if (!rt || !Q.reflect || still) return; cam.updateMatrixWorld(); fr.setFromProjectionMatrix(pv.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); if (!fr.intersectsSphere(box) && !(far && fr.intersectsBox(far))) return;
       const moved = !last.equals(cam.matrixWorld); if (!moved && (calm || n++ % Q.every)) return; if (moved && n && n++ % 2) return; if (moved) n = 1; last.copy(cam.matrixWorld);   // still view: only the fire flickers, so a few times a second is enough
       cam.getWorldQuaternion(q); dir.set(0, 0, -1).applyQuaternion(q); upv.set(0, 1, 0).applyQuaternion(q); rc.position.copy(cam.position); rc.position.y = 2*lvl - cam.position.y; dir.y *= -1; upv.y *= -1; rc.up.copy(upv);
       rc.lookAt(dir.add(rc.position)); rc.projectionMatrix.copy(cam.projectionMatrix); rc.projectionMatrixInverse.copy(cam.projectionMatrixInverse); rc.updateMatrixWorld(); M.multiplyMatrices(BIAS, rc.projectionMatrix).multiply(rc.matrixWorldInverse);
       renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, rc); renderer.setRenderTarget(null);
     }
     // ---------- the stream: the same water, stretched along its course ----------
-    shared = () => { far = new T.Box3(new T.Vector3(-30, lvl - .1, -25), new T.Vector3(30, lvl + .1, -12)); return { mat: mk({ STREAM: '' }), lvl }; };
-    return { bankG, top, reflect, rt, rc, level: lvl, bank, fire: mat.uniforms.uFireK };
+    shared = () => { far = new T.Box3(new T.Vector3(-30, lvl - .1, -25), new T.Vector3(30, lvl + .1, -12)); const s = mk({ STREAM: '' }); s.userData.sp = ['stream']; return { mat: s, lvl }; };
+    // until the reflection's own shaders are built, a picture of it from the opening view stands in (R: { t, k, m })
+    const hold = R => { still = true; uni.tR.value = R.t; uni.uRk.value = R.k; M.fromArray(R.m); }, release = () => { still = false; uni.tR.value = rt.texture; uni.uRk.value = 1; last.identity(); n = 0; };
+    return { mat, streamMat: () => shared().mat, reflect, hold, release, M, rt, rc, level: lvl, fire: mat.uniforms.uFireK };
   }
 
   function stream(groundY){
@@ -253,14 +270,15 @@ export function makeWorld({ renderer, scene, Q, SUN, noise, calm }){
     const blur = quad('uniform sampler2D t; uniform vec2 d; varying vec2 vUv; void main(){ vec3 s = texture2D(t, vUv).rgb*.227; s += (texture2D(t, vUv + d*1.3846).rgb + texture2D(t, vUv - d*1.3846).rgb)*.3162; s += (texture2D(t, vUv + d*3.2308).rgb + texture2D(t, vUv - d*3.2308).rgb)*.0703; gl_FragColor = vec4(s, 1.); }', { t: { value: null }, d: { value: new T.Vector2() } });
     const mix = quad('uniform sampler2D t, t2; varying vec2 vUv; void main(){ vec3 c = texture2D(t, vUv).rgb*.3 + texture2D(t2, vUv).rgb*.34; c = c/(1. + c*.6); gl_FragColor = vec4(pow(c, vec3(1./1.45)), 1.); }', { t: { value: b.texture }, t2: { value: e.texture } }, { transparent: true, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcColorFactor, blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneFactor });
     const bc = new T.PerspectiveCamera(), sz = new T.Vector2(), seen = new T.Matrix4(); let tick = 0, sized = 0;
-    return { black, mask, dispose(){ [mask, a, b, c, e].forEach(r => r.dispose()); }, draw(cam){
+    const build = (q, target, list) => { renderer.setRenderTarget(target); list.push(renderer.compileAsync(q.scene, q.cam)); };
+    return { black, mask, compile(list){ build(blur, a, list); build(mix, null, list); }, dispose(){ [mask, a, b, c, e].forEach(r => r.dispose()); }, draw(cam){
       renderer.getDrawingBufferSize(sz); const w = Math.max(8, sz.x >> 2), h = Math.max(8, sz.y >> 2); if (mask.width !== w || mask.height !== h){ mask.setSize(w, h); a.setSize(w, h); b.setSize(w, h); c.setSize(w >> 2, h >> 2); e.setSize(w >> 2, h >> 2); }
       cam.updateMatrixWorld(); if (seen.equals(cam.matrixWorld) && sized === sz.x*1e5 + sz.y && tick++ % 3) return; seen.copy(cam.matrixWorld); sized = sz.x*1e5 + sz.y;   // still view: every third frame is plenty for a flicker
       bc.copy(cam, false); renderer.setRenderTarget(mask); renderer.clear(); bc.layers.set(LAYER.solid); renderer.render(scene, bc); bc.layers.set(LAYER.glow); renderer.render(scene, bc);
       blur.pass(0, 0, { t: mask.texture, d: [1/w, 0] }, a); blur.pass(0, 0, { t: a.texture, d: [0, 1/h] }, b); blur.pass(0, 0, { t: b.texture, d: [2/w, 0] }, c); blur.pass(0, 0, { t: c.texture, d: [0, 4/h] }, e); blur.pass(0, 0, { t: e.texture, d: [6/w, 0] }, c); blur.pass(0, 0, { t: c.texture, d: [0, 6/h] }, e);
       renderer.setRenderTarget(null); }, over(){ mix.draw(null); } };
   }
-  return { U, bakeContact, groundMaterial, wetStone, water, stream, bloom };
+  return { U, setScene, bakeContact, groundMaterial, wetStone, water, surface, stream, bloom };
 }
 // ---------- sky ----------
 // Designed in display colours and shared by everything that has to melt into it: the dome, the clouds and the haze on far trees.
@@ -285,7 +303,7 @@ const SKY_GLSL = `
     return c; }`;
 const DITHER = 'gl_FragColor.rgb += (hh(gl_FragCoord.xy) + hh(gl_FragCoord.xy + 17.3) - 1.)/255.;';   // hides the steps between 8-bit colours
 const OUT = '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n';
-export function skyMaterial(SUN){ return new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, fog: false, uniforms: { sun: { value: SUN } },
+export function skyMaterial(SUN){ return new T.ShaderMaterial({ userData: { sp: ['sky'] }, side: T.BackSide, depthWrite: false, fog: false, uniforms: { sun: { value: SUN } },
   vertexShader: 'varying vec3 vW; void main(){ vW = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
   fragmentShader: `uniform vec3 sun; varying vec3 vW; ${SKY_GLSL}
     void main(){ vec3 d = normalize(vW); float ang = acos(min(dot(d, sun), 1.)); vec3 c = skyBase(d, sun);
@@ -300,8 +318,14 @@ export function skyMaterial(SUN){ return new T.ShaderMaterial({ side: T.BackSide
 // the sun for its shading, and kept as a small picture. Per frame it costs one textured card.
 // az, h: where it stands in the sky; w: width (all radians)
 const CLOUDS = [{ az: -.255, h: .185, w: .30, sd: 1 }, { az: .055, h: .232, w: .17, sd: 2 }, { az: .335, h: .165, w: .24, sd: 3 }, { az: -.60, h: .2, w: .34, sd: 5 }];
+export const cloudMaterial = (t, SUN, sd) => new T.ShaderMaterial({ userData: { sp: ['cloud', sd] }, transparent: true, depthWrite: false, fog: false, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor, uniforms: { t: { value: t }, sun: { value: SUN } },
+      vertexShader: 'varying vec2 v; varying vec3 vW; void main(){ v = uv; vW = (modelMatrix*vec4(position,1.)).xyz - cameraPosition; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+      fragmentShader: `uniform sampler2D t; uniform vec3 sun; varying vec2 v; varying vec3 vW; ${SKY_GLSL}
+        void main(){ vec4 k = texture2D(t, v).rgbb; if (k.a < .004) discard; vec3 d = normalize(vW), sky = skyBase(d, sun); float lit = k.r/k.a, up = k.g/k.a, near = smoothstep(.8, 1., dot(d, sun));
+          vec3 c = mix(vec3(.58,.35,.30), vec3(.82,.56,.43), up)*mix(.86, 1.04, near) + vec3(.52,.42,.25)*lit*mix(.75, 1., near);   // rose-grey body, peach shoulders, gold where the sun gets through
+          c = mix(c, sky, .2 + .3*(1. - smoothstep(.08, .22, d.y))); gl_FragColor = vec4(toLight(c), 1.); ${OUT} ${DITHER} float a = smoothstep(0., 1., k.a)*.93; gl_FragColor = vec4(gl_FragColor.rgb*a, a); }` });
 export function makeClouds({ renderer, SUN, Q }){
-  const group = new T.Group(), hi = Q.name !== 'low', w = hi ? 640 : 320, R = 480;
+  const group = new T.Group(), sheets = group.userData.sheets = [], hi = Q.name !== 'low', w = hi ? 640 : 320, R = 480;
   const bake = new T.ShaderMaterial({ depthTest: false, depthWrite: false, blending: T.NoBlending, uniforms: { sd: { value: 0 }, L: { value: new T.Vector3() } }, vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = vec4(position.xy*2., 0., 1.); }',
     fragmentShader: `uniform float sd; uniform vec3 L; varying vec2 v;
       float h1(float n){ return fract(sin(n*91.7 + sd*13.13)*4375.85); }
@@ -314,19 +338,14 @@ export function makeClouds({ renderer, SUN, Q }){
       void main(){ vec3 p = vec3((v.x - .5)*3., (v.y - .5)*1.5 + .08, 1.); float dz = 2./float(STEPS), Tr = 1., lit = 0., amb = 0.; p.z -= dz*h3(vec3(gl_FragCoord.xy, 3.));
         for (int i = 0; i < STEPS; i++){ float d = dens(p, 5); if (d > .01){ float t = 0.; for (int j = 1; j <= 5; j++) t += dens(p + L*float(j)*float(j)*.03, 3)*float(2*j - 1)*.03;
             float a = 1. - exp(-d*dz*7.5); lit += Tr*a*(exp(-t*7.)*.85 + exp(-t*1.6)*.15); amb += Tr*a*smoothstep(-.45, .5, p.y); Tr *= 1. - a; if (Tr < .02) break; } p.z -= dz; }
-        float e = smoothstep(0., .08, v.x)*smoothstep(1., .92, v.x)*smoothstep(0., .08, v.y)*smoothstep(1., .92, v.y); gl_FragColor = vec4(lit, amb, 0., 1. - Tr)*e; }`, defines: { STEPS: hi ? 40 : 22 } });
+        float e = smoothstep(0., .08, v.x)*smoothstep(1., .92, v.x)*smoothstep(0., .08, v.y)*smoothstep(1., .92, v.y); gl_FragColor = vec4(vec3(lit, amb, 1. - Tr)*e, 1.); }`, defines: { STEPS: hi ? 40 : 22 } });
   const q = new T.Mesh(new T.PlaneGeometry(1, 1), bake); q.frustumCulled = false; const s = new T.Scene(); s.add(q); const cam = new T.Camera();
   for (const c of CLOUDS){ const dir = new T.Vector3(Math.sin(c.az)*Math.cos(c.h), Math.sin(c.h), -Math.cos(c.az)*Math.cos(c.h));
     const rt = new T.WebGLRenderTarget(w, w/2, { depthBuffer: false, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter });
-    const o = new T.Mesh(new T.PlaneGeometry(1, .5), new T.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor, uniforms: { t: { value: rt.texture }, sun: { value: SUN } },
-      vertexShader: 'varying vec2 v; varying vec3 vW; void main(){ v = uv; vW = (modelMatrix*vec4(position,1.)).xyz - cameraPosition; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-      fragmentShader: `uniform sampler2D t; uniform vec3 sun; varying vec2 v; varying vec3 vW; ${SKY_GLSL}
-        void main(){ vec4 k = texture2D(t, v); if (k.a < .004) discard; vec3 d = normalize(vW), sky = skyBase(d, sun); float lit = k.r/k.a, up = k.g/k.a, near = smoothstep(.8, 1., dot(d, sun));
-          vec3 c = mix(vec3(.58,.35,.30), vec3(.82,.56,.43), up)*mix(.86, 1.04, near) + vec3(.52,.42,.25)*lit*mix(.75, 1., near);   // rose-grey body, peach shoulders, gold where the sun gets through
-          c = mix(c, sky, .2 + .3*(1. - smoothstep(.08, .22, d.y))); gl_FragColor = vec4(toLight(c), 1.); ${OUT} ${DITHER} float a = smoothstep(0., 1., k.a)*.93; gl_FragColor = vec4(gl_FragColor.rgb*a, a); }` }));
+    const o = new T.Mesh(new T.PlaneGeometry(1, .5), cloudMaterial(rt.texture, SUN, c.sd));
     o.position.copy(dir).multiplyScalar(R); o.lookAt(0, 0, 0); o.scale.setScalar(c.w*R*1.18); o.updateMatrixWorld(); o.renderOrder = -3; o.raycast = () => {}; group.add(o);
     bake.uniforms.sd.value = c.sd; bake.uniforms.L.value.copy(SUN).sub(dir).applyQuaternion(o.quaternion.clone().invert()).normalize().add(new T.Vector3(0, .12, -.55)).normalize();
-    renderer.setRenderTarget(rt); renderer.render(s, cam); }
+    renderer.setRenderTarget(rt); renderer.render(s, cam); sheets.push(rt); }
   renderer.setRenderTarget(null); bake.dispose(); q.geometry.dispose(); return group;
 }
 
@@ -334,6 +353,19 @@ export function makeClouds({ renderer, SUN, Q }){
 // The scene's own trees and grass, photographed once into a sheet of pictures (same models, same light) and set out as cards,
 // thousands in one draw call, sorted from the back. Rows get closer together to the eye, smaller, softer and hazier with
 // distance, and part along the line of sight to the sun, so everything runs to one vanishing point.
+// t: the sheet; tA: its coverage, when that is kept as a picture of its own (the baked one)
+export const woodsMaterial = (t, tA, SUN) => new T.ShaderMaterial({ userData: { sp: ['woods'] }, defines: tA ? { SPLIT: '' } : {}, transparent: true, depthWrite: false, side: T.DoubleSide, fog: false, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor, uniforms: { t: { value: t }, tA: { value: tA }, sun: { value: SUN } },
+    vertexShader: `attribute vec3 aP, aC; attribute vec2 aS; attribute vec4 aU; uniform vec3 sun; varying vec2 v; varying vec3 vC, vH; varying float vF, vB; ${SKY_GLSL}
+      void main(){ vB = aU.w < .2 ? 0. : 1.; vec3 p = aP + vec3(position.x*aS.x, position.y*aS.y, 0.); v = aU.xy + vec2(position.x + .5, position.y)*aU.zw; vC = aC; vec3 e = aP - cameraPosition; float d = length(e);
+        // air between here and there: colour drains toward the sky behind, most of all low down
+        vF = (1. - exp(-max(d - 48., 0.)/135.))*.84; vF = min(.9, vF + .1*(1. - position.y)*smoothstep(60., 170., d)); vec3 dir = normalize(vec3(e.x, 0., e.z)); dir.y = .035; vH = toLight(skyBase(normalize(dir), sun)*vec3(.76,.74,.70));
+        gl_Position = projectionMatrix*viewMatrix*vec4(p, 1.); }`,
+    fragmentShader: `uniform sampler2D t, tA; varying vec2 v; varying vec3 vC, vH; varying float vF, vB; ${SKY_GLSL}
+      void main(){ vec4 k = texture2D(t, v, vF*1.3);
+        #ifdef SPLIT
+        k.a = texture2D(tA, v, vF*1.3).g;
+        #endif
+        if (k.a < .01) discard; gl_FragColor = vec4(mix(k.rgb/k.a*vC*mix(smoothstep(-.05, .16, v.y)*.45 + .55, 1., vB), vH, vF), 1.); ${OUT} ${DITHER} float a = min(1., k.a*1.2)*max(vB, smoothstep(0., .055, v.y)); gl_FragColor = vec4(gl_FragColor.rgb*a, a); }` });
 export async function makeWoods({ renderer, scene, Q, SUN, trees, trunk, barkM, grass, grassM, groundY, noise2, hash }){
   const CELL = 4.5, COLS = 8, ROWS = 3, px = { low: 160, mid: 256, high: 384 }[Q.name], studio = new T.Scene(), gone = [];
   studio.environment = scene.environment; studio.environmentIntensity = scene.environmentIntensity; studio.environmentRotation.copy(scene.environmentRotation);
@@ -359,16 +391,44 @@ export async function makeWoods({ renderer, scene, Q, SUN, trees, trunk, barkM, 
       tree(X, Z, (4.2 + grove*8.6 + r(353)*r(354)*5.5)*rise, r(355) < .2 + (noise2(X*.05 + 11, Z*.05) - .42)*1.7); } z -= step; }
   list.sort((a, b) => a.z - b.z); const n = list.length, g = new T.InstancedBufferGeometry(), at = (k, s, f) => { const a = new Float32Array(n*s); list.forEach((o, i) => a.set(f(o), i*s)); g.setAttribute(k, new T.InstancedBufferAttribute(a, s)); };
   g.setAttribute('position', new T.Float32BufferAttribute([-.5,0,0, .5,0,0, .5,1,0, -.5,1,0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.instanceCount = n; at('aP', 3, o => [o.x, o.y, o.z]); at('aS', 2, o => [o.w, o.h]); at('aU', 4, o => o.u); at('aC', 3, o => o.c);
-  const m = new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, fog: false, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor, uniforms: { t: { value: rt.texture }, sun: { value: SUN } },
-    vertexShader: `attribute vec3 aP, aC; attribute vec2 aS; attribute vec4 aU; uniform vec3 sun; varying vec2 v; varying vec3 vC, vH; varying float vF, vB; ${SKY_GLSL}
-      void main(){ vB = aU.w < .2 ? 0. : 1.; vec3 p = aP + vec3(position.x*aS.x, position.y*aS.y, 0.); v = aU.xy + vec2(position.x + .5, position.y)*aU.zw; vC = aC; vec3 e = aP - cameraPosition; float d = length(e);
-        // air between here and there: colour drains toward the sky behind, most of all low down
-        vF = (1. - exp(-max(d - 48., 0.)/135.))*.84; vF = min(.9, vF + .1*(1. - position.y)*smoothstep(60., 170., d)); vec3 dir = normalize(vec3(e.x, 0., e.z)); dir.y = .035; vH = toLight(skyBase(normalize(dir), sun)*vec3(.76,.74,.70));
-        gl_Position = projectionMatrix*viewMatrix*vec4(p, 1.); }`,
-    fragmentShader: `uniform sampler2D t; varying vec2 v; varying vec3 vC, vH; varying float vF, vB; ${SKY_GLSL}
-      void main(){ vec4 k = texture2D(t, v, vF*1.3); if (k.a < .01) discard; gl_FragColor = vec4(mix(k.rgb/k.a*vC*mix(smoothstep(-.05, .16, v.y)*.45 + .55, 1., vB), vH, vF), 1.); ${OUT} ${DITHER} float a = min(1., k.a*1.2)*max(vB, smoothstep(0., .055, v.y)); gl_FragColor = vec4(gl_FragColor.rgb*a, a); }` });
-  const o = new T.Mesh(g, m); o.frustumCulled = false; o.renderOrder = -2; o.raycast = () => {}; o.userData.keep = true; o.userData.count = n; return o;
+  const m = woodsMaterial(rt.texture, null, SUN);
+  const o = new T.Mesh(g, m); o.frustumCulled = false; o.renderOrder = -2; o.raycast = () => {}; o.userData.keep = true; o.userData.sheet = rt; return o;
 }
+// ---------- wind and fire ----------
+export const WIND = { value: 0 };
+// bends each blade from its root by height squared; gusts roll across the field as a travelling wave
+export function addWind(mat, amp){ mat.userData.hook = ['wind', amp]; mat.onBeforeCompile = sh => { giveGT(mat, sh); sh.uniforms.uWind = WIND;
+  sh.vertexShader = 'uniform float uWind;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    vec3 ip = vec3(0.); 
+    #ifdef USE_INSTANCING
+      ip = vec3(instanceMatrix[3]);
+    #endif
+    float hgt = max(position.y, 0.);
+    float gust = .55 + .45*sin(uWind*.45 - ip.x*.11 + ip.z*.07);
+    float sway = (sin(uWind*1.9 + ip.x*.8 + ip.z*.6) + .45*sin(uWind*3.7 + ip.x*2.3 - ip.z*1.1)) * gust;
+    transformed.x += sway * hgt*hgt * ${amp.toFixed(4)};
+    transformed.z += sway * hgt*hgt * ${(amp*.35).toFixed(4)};`); };
+  mat.customProgramCacheKey = () => 'wind' + amp; }
+// flames: crossed planes running an animated noise shader
+export const flameU = { t: { value: 0 } };
+export function flameMat(sd, hot){ return new T.ShaderMaterial({ userData: { sp: ['flame', sd, hot] }, transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide, toneMapped: false,
+  uniforms: { t: flameU.t, sd: { value: sd }, hot: { value: hot } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+  fragmentShader: `uniform float t, sd, hot; varying vec2 vUv;
+    float hh(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
+    float nn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(hh(i),hh(i+vec2(1,0)),f.x), mix(hh(i+vec2(0,1)),hh(i+vec2(1,1)),f.x), f.y); }
+    float fb(vec2 p){ float s = 0., a = .5; for (int i = 0; i < 4; i++){ s += a*nn(p); p *= 2.03; a *= .5; } return s; }
+    void main(){ vec2 uv = vUv; float y = uv.y;
+      float d = fb(vec2(uv.x*3.5 + sd, y*2.6 - t*2.8));
+      float x = (uv.x - .5)*2. + (d - .5)*.9*y;
+      float w = mix(.9, .04, pow(y, .75));
+      float shape = 1. - smoothstep(w*.35, w, abs(x));
+      float fade = (1. - smoothstep(.3 + .45*d, 1., y)) * smoothstep(0., .06, y);
+      float k = shape * fade * (.55 + .9*fb(vec2(uv.x*6. - sd, y*5. - t*4.6)));
+      vec3 col = mix(vec3(.85,.16,.02), vec3(1.,.52,.1), smoothstep(.12,.55,k));
+      col = mix(col, vec3(1.,.88,.58), smoothstep(.65 - hot*.2, 1.05, k));
+      gl_FragColor = vec4(col * k * 1.3, k); }` }); }
+
 export const LAYER = { glow: 1, solid: 2, reflect: 3 };
 
 // Watches the real frame time and steps down once if the machine cannot keep up: pixel ratio first, then the extra passes.

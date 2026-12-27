@@ -94,7 +94,10 @@ h1 .per{margin-left:-.06em;letter-spacing:0}
 .tip{position:absolute;pointer-events:none;background:rgba(43,28,12,.92);color:var(--ink);border:1px solid var(--rule);font:15px/1.2 Besley,serif;padding:7px 10px;transform:translate(-50%,calc(-100% - 14px));white-space:nowrap;opacity:0;transition:opacity .12s}
 .hint{position:absolute;left:14px;top:12px;font:15px/1.3 Besley,serif;color:#f3e6cc;background:rgba(43,28,12,.6);padding:6px 10px;pointer-events:none}
 /* still of the campsite (tools/background/make_scene_still.mjs) shown until the live scene is ready, then faded out */
-.load{position:absolute;inset:0;display:grid;place-items:end center;padding-bottom:18px;font:italic 16px Besley,serif;color:var(--ink);text-shadow:0 1px 3px rgba(0,0,0,.8);background:#2a1b2c url("../assets/scene/campsite-still.webp") 50% 50%/cover no-repeat;transition:opacity .5s ease;z-index:1}.load.out{opacity:0}
+.load{position:absolute;inset:0;background:#2a1b2c;transition:opacity .5s ease;z-index:1}.load.out{opacity:0;pointer-events:none}
+.load img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;user-select:none}
+.load-note{position:absolute;left:14px;bottom:12px;display:flex;align-items:center;gap:8px;font:italic 14px/1.2 Besley,serif;color:var(--ink);text-shadow:0 1px 3px rgba(0,0,0,.8)}
+.load-note::before{content:"";width:12px;height:12px;border-radius:50%;border:2px solid rgba(243,230,204,.35);border-top-color:var(--ember);animation:spin .9s linear infinite}.load.off .load-note::before{display:none}
 /* click-to-expand panel over the 3D card (js/scene.js): beside the object on a wide card, below it on a narrow one */
 .panel{position:absolute;z-index:2;right:0;top:0;bottom:0;width:38%;box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:14px;padding:28px;background:rgba(43,28,12,.93);border-left:1px solid var(--rule);color:var(--ink);cursor:default;overflow:auto;font-family:Besley,serif}
 .panel[hidden]{display:none}
@@ -256,3 +259,6 @@ h2.mini .sm{font-size:.74em}
 .sheet.job{padding-left:40px;padding-right:40px}@media(max-width:640px){.sheet.job{padding-left:18px;padding-right:18px}}
 /* letter-spacing adds a gap after the last letter; take it back so centred lines sit on the true centre */
 h1 .wt,h2.mini .wt{margin-right:-.04em}.loc>span{margin-right:-.06em}.sheet.job .role .title{margin-right:-.06em}.sheet.job .role .dates{margin-right:-.1em}.blurb .sub{text-indent:.08em}.imgcard .phcap{text-indent:.12em}
+
+/* first paint only (see the script in index.html): the paper without its grain, which is slow to draw */
+.plain .sheet,.plain .sheet::before,.plain .sheet::after{background-image:none}.plain .sheet *{filter:none!important}

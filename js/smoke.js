@@ -27,5 +27,10 @@ if (gl) {
   still.addEventListener('change', () => { if (!still.matches) requestAnimationFrame(draw); });
 }
 };
-requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(startSmoke, 0)));   // after the first frame has painted
+// Not on phones. On About me it waits for the campsite, so the two never compete for the graphics card while that loads.
+const phone = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 900; let lit = false;
+const light = () => { if (!lit){ lit = true; startSmoke(); } };
+if (!phone) requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => {   // after the first frame has painted
+  if (document.getElementById('about').hidden) return light();
+  document.addEventListener('scene-live', light, { once: true }); addEventListener('hashchange', light, { once: true }); setTimeout(light, 15000); }, 0)));
 }

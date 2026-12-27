@@ -1,5 +1,5 @@
 // The town/farm background. The page paints a still poster first (img#farm-poster, with a tiny blurred copy behind it
-// for the very first paint). As soon as the page has loaded, the live SVG (assets/farm.svg) is downloaded; when the main
+// for the very first paint). Once the page has loaded, and the campsite with it on About me, the live SVG (assets/farm.svg) is downloaded; when the main
 // thread is idle it is slipped in underneath the poster, and the poster crossfades away. The SVG has to be inline (not an <img>): the crumple animation
 // measures points on the road with getScreenCTM, and the SVG's CSS animations are driven by the page stylesheet.
 // Until it arrives, crumple's roadPt works the road point out from the poster's crop, so the button works from the start.
@@ -8,7 +8,13 @@ const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const frames = n => new Promise(r => { const f = () => (--n ? requestAnimationFrame(f) : r()); requestAnimationFrame(f); });
 
 const idle = () => new Promise(r => (window.requestIdleCallback ? requestIdleCallback(r, { timeout: 2000 }) : setTimeout(r, 1)));
+// Phones keep the poster: it is the same picture, and the live one would cost them more than its small movements are worth.
+const phone = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 900;
+// On About me the campsite goes first; the background follows once the scene is live (or has taken too long).
+const campsite = () => new Promise(r => { if (document.getElementById('about').hidden || window.sceneLive) return r(); document.addEventListener('scene-live', () => setTimeout(r, 600), { once: true }); addEventListener('hashchange', r, { once: true }); setTimeout(r, 15000); });
 async function goLive(){
+  if (phone) return;
+  await campsite();
   const poster = document.getElementById('farm-poster');
   let text;
   try { const res = await fetch('assets/farm.svg'); if (!res.ok) return; text = await res.text(); } catch(e){ return; }   // the poster simply stays
@@ -26,12 +32,10 @@ async function goLive(){
       setTimeout(pause, Math.random()*15000);
     }
   });
-  // the About me scene waits for this (see scene-loader.js), so its set-up work never stalls the crossfade
-  const live = () => { if (!window.farmLive){ window.farmLive = true; document.dispatchEvent(new Event('farm-live')); } };
-  if (!poster) return live();
+  if (!poster) return;
   await frames(2);   // the SVG has painted underneath before the poster starts to go
   poster.classList.add('out');
-  const done = () => { poster.remove(); live(); };
+  const done = () => { poster.remove(); };
   poster.addEventListener('transitionend', done, { once: true });
   setTimeout(done, still ? 0 : 700);   // in case no transition runs (reduced motion, hidden tab)
 }

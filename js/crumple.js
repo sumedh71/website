@@ -305,5 +305,7 @@ addEventListener('hashchange', () => { const on = body.classList.contains('rolle
 addEventListener('resize', () => requestAnimationFrame(() => { if (!busy && sheet && body.classList.contains('rolled') && setUp()) settle(); }));
 // fonts, styles and pictures are fetched ahead, so the button answers at once
 const ready = () => (window.requestIdleCallback || (f => setTimeout(f, 800)))(() => { pageCSS().catch(() => {}); document.querySelectorAll('.rollbox img[src]').forEach(i => dataURL(i.src)); });
-if (document.readyState === 'complete') ready(); else addEventListener('load', ready, { once: true });
+// (on About me, once the campsite is in: the pictures of every page would compete with it)
+const later = () => { if (document.getElementById('about').hidden || window.sceneLive) return ready(); let done = false; const go = () => { if (!done){ done = true; ready(); } }; document.addEventListener('scene-live', go, { once: true }); addEventListener('hashchange', go, { once: true }); setTimeout(go, 15000); };
+if (document.readyState === 'complete') later(); else addEventListener('load', later, { once: true });
 }

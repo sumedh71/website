@@ -4,10 +4,25 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>The Sumedh Journal</title>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.min.js","https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.core.js":"https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.core.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"}}</script>
+<script>
+// About me opens on the campsite. Order: the still picture, then the paper's grain (.plain leaves it off until then, as it is slow
+// to draw), with everything the live scene needs downloading side by side from the start (js/scene-loader.js runs it).
+// Phones get the lighter set of files; js/scene.js reads sceneSet too.
+window.sceneSet = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 900 || /[?&]quality=low/.test(location.search) ? 'lo' : 'hi';
+window.preloadScene = () => { window.preloadScene = null; if (/[?&](bake|build)/.test(location.search)) return;
+  const add = o => document.head.append(Object.assign(document.createElement('link'), o)), three = 'https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.';
+  [three + 'module.min.js', three + 'core.min.js', 'js/scene.js?v=3', 'js/scene-fx.js?v=3', 'js/scene-pack.js?v=3', 'js/scene-shapes.js?v=3'].forEach(href => add({ rel: 'modulepreload', crossOrigin: 'anonymous', href }));
+  const packs = () => ['scene-', 'tex-'].forEach(f => add({ rel: 'preload', as: 'fetch', crossOrigin: 'anonymous', href: 'assets/scene/baked/' + f + sceneSet + '.pack' })); if (document.documentElement.classList.contains('plain')) stillLoaded.then(packs); else packs(); };
+const stillLoaded = new Promise(r => { window.stillIn = r; setTimeout(r, 3000); });
+window.stillShown = stillLoaded.then(() => new Promise(r => { requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 0))); setTimeout(r, 1000); })).then(() => document.documentElement.classList.remove('plain'));
+if (/^(#about)?$/.test(location.hash)){ document.documentElement.classList.add('plain'); preloadScene(); }
+</script>
 <link rel="preload" as="image" href="assets/farm-poster.webp" type="image/webp" fetchpriority="high">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Smokum&family=Besley:ital,wght@0,400..900;1,400..700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Smokum&family=Besley:ital,wght@0,400..900;1,400..700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<noscript><link href="https://fonts.googleapis.com/css2?family=Smokum&family=Besley:ital,wght@0,400..900;1,400..700&display=swap" rel="stylesheet"></noscript>
 <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
@@ -38,7 +53,7 @@
 <div class="duo">
 <div class="rollbox"><div class="sheetw"><section class="scene" aria-label="Interactive 3D campsite">
 <div class="stage" id="stage" tabindex="0" aria-describedby="cap">
-<div class="load" id="load">Lighting the fire…</div>
+<div class="load" id="load"><picture><source media="(max-width:560px)" srcset="assets/scene/campsite-still-phone.webp"><source media="(max-width:900px)" srcset="assets/scene/campsite-still-wide.webp"><img src="assets/scene/campsite-still.webp" srcset="assets/scene/campsite-still.webp 1x, assets/scene/campsite-still-2x.webp 2x" alt="" fetchpriority="high" elementtiming="campsite-still" draggable="false" onload="stillIn()" onerror="stillIn()"></picture><span class="load-note" id="load-note">Lighting the fire…</span></div>
 <div class="hint" id="hint">Drag to look around. Click anything to see what it is.</div>
 <div class="tip" id="tip"></div>
 <div class="panel" id="panel" role="dialog" aria-labelledby="panel-title" aria-describedby="panel-text" hidden>
@@ -289,7 +304,6 @@
 <script src="js/router.js"></script>
 <script src="js/crumple.js"></script>
 <script src="js/smoke.js"></script>
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"}}</script>
-<script type="module" src="js/scene-loader.js?v=2"></script>
+<script type="module" src="js/scene-loader.js?v=3"></script>
 </body>
 </html>
