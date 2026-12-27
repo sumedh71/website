@@ -60,7 +60,7 @@ const T = THREE;
 let renderer;
 try { renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }); } catch(e) { note.textContent = 'This browser cannot show the 3D scene.'; load.classList.add('off'); return; }
 const Q = pickTier(renderer);   // quality tier: which of the heavier effects this machine gets (see scene-fx.js)
-renderer.setPixelRatio(+query.get('dpr') || Math.min(devicePixelRatio, Q.dpr));
+renderer.setPixelRatio(+query.get('dpr') || Math.min(devicePixelRatio, window.sceneSet === 'lo' ? Math.max(1.5, Q.dpr) : Q.dpr));
 renderer.outputColorSpace = T.SRGBColorSpace;
 renderer.toneMapping = T.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.0; renderer.autoClear = false;
@@ -149,6 +149,7 @@ stage.addEventListener('pointermove', e => {
   const hit = hitAt(e); if (hit){ const r = stage.getBoundingClientRect(); tip.textContent = HOVER[hit] || INFO[hit][0]; tip.style.left = (e.clientX - r.left) + 'px'; tip.style.top = (e.clientY - r.top) + 'px'; tip.style.opacity = 1; stage.classList.add('hot'); } else hide();
 });
 stage.addEventListener('pointerup', e => { if (drag && !moved){ const hit = hitAt(e); if (hit && openPanel(hit)) say(hit); else if (hit && !focus.id){ say(hit); const g = pick.find(p => p.userData.id === hit); if (g) goal = clamp(new T.Vector3().setFromMatrixPosition(g.matrixWorld).x); } } drag = null; stage.classList.remove('drag'); });
+stage.addEventListener('pointercancel', () => { drag = null; stage.classList.remove('drag'); });   // a finger that turned out to be scrolling the page
 stage.addEventListener('pointerleave', hide);
 stage.addEventListener('wheel', e => { if (!focus.id && Math.abs(e.deltaX) > Math.abs(e.deltaY)){ e.preventDefault(); goal = clamp(goal + e.deltaX * .01); } }, { passive: false });
 stage.addEventListener('keydown', e => { if (focus.id) return; if (e.key === 'ArrowLeft'){ goal = clamp(goal - 2.5); e.preventDefault(); } if (e.key === 'ArrowRight'){ goal = clamp(goal + 2.5); e.preventDefault(); } });
@@ -180,7 +181,7 @@ function aim(target){
   gs.forEach(g => g.traverse(o => { if (o.isMesh && (target !== 'board' || o === boardScr)){ const p = o.geometry.attributes.position; for (let i = 0; i < p.count; i++) b.expandByPoint(v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld).applyQuaternion(inv)); } }));
   const size = b.getSize(new T.Vector3()), c = b.getCenter(new T.Vector3()); c.z = b.max.z; c.applyQuaternion(q);
   const w = stage.clientWidth, h = stage.clientHeight, narrow = w < 760, bare = target === 'board', tan = Math.tan(cam.fov*Math.PI/360), asp = w/h;
-  const books = target === 'shelf', fw = bare || narrow || books ? 1 : .62, fh = books ? (narrow ? (h < 460 ? .3 : .42) : .54) : bare || !narrow ? 1 : target === 'monitor' ? .48 : .58, pad = bare ? 1.01 : 1.14;
+  const books = target === 'shelf', fw = bare || narrow || books ? 1 : .62, fh = books ? (narrow ? (h < 460 ? .3 : .42) : h < 400 ? .3 : .54) : bare || !narrow ? 1 : target === 'monitor' ? .48 : .58, pad = bare ? 1.01 : 1.14;
   const dist = Math.max(.125, size.y*pad/(2*tan*fh), size.x*pad/(2*tan*asp*fw));
   const f = new T.Vector3(0, 0, 1).applyQuaternion(q); if (!bare && !ONTOP.includes(target)) f.y += target === 'player' ? .55 : target === 'shelf' ? .5 : .1; f.normalize();
   const m = new T.Matrix4().lookAt(f, new T.Vector3(), new T.Vector3(0, 1, 0)); focus.quat.setFromRotationMatrix(m);
@@ -209,10 +210,11 @@ function reel(row, prev, next){
 function showOne(id, d, it, from){ const row = from.parentElement; backTo = { kids: [...pGal.childNodes], from, row, at: row.scrollLeft, title: pTitle.textContent }; single = true;
   panelEl.classList.replace('list', 'one'); pTitle.textContent = it.title; setText(it.text); pGal.replaceChildren(el('img', 'shown', { src: ASSET + it.image, alt: '' })); pBack.focus({ preventScroll: true }); }
 function goBack(){ if (!single) return closePanel(); single = false; panelEl.classList.replace('one', 'list'); pTitle.textContent = backTo.title; setText(''); pGal.replaceChildren(...backTo.kids); backTo.row.scrollLeft = backTo.at; backTo.from.focus({ preventScroll: true }); }
+const shapeCard = () => { stage.classList.toggle('narrow', stage.clientWidth < 760); stage.classList.toggle('short', stage.clientWidth >= 760 && stage.clientHeight < 400); };   // short: a phone on its side
 function openPanel(hit){
   const id = panelFor(hit); if (!id) return false;
   const first = !focus.id; focus.fromPos.copy(cam.position); focus.fromQuat.copy(cam.quaternion); focus.move = calm ? 1 : 0; focus.id = id; focus.target = INSIDE.includes(hit) ? hit : id;
-  stage.classList.toggle('narrow', stage.clientWidth < 760); aim(focus.target); sharpen(focus.pos);
+  shapeCard(); aim(focus.target); sharpen(focus.pos);
   const d = (DESC && DESC[id]) || {}; fill(id, d);
   panelEl.classList.toggle('bare', id === 'board'); panelEl.hidden = false; stage.classList.add('open'); hide();
   if (first){ pBack.focus({ preventScroll: true }); if (document.fullscreenElement && navigator.keyboard && navigator.keyboard.lock) navigator.keyboard.lock(['Escape']).catch(() => {}); }
@@ -227,7 +229,7 @@ pBack.onclick = goBack;
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && focus.id){ e.preventDefault(); e.stopImmediatePropagation(); goBack(); } }, true);
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) closePanel(); });
 addEventListener('hashchange', closePanel); document.getElementById('roll').addEventListener('click', closePanel, true);
-new ResizeObserver(() => { if (focus.id){ stage.classList.toggle('narrow', stage.clientWidth < 760); aim(focus.target); } }).observe(stage);
+new ResizeObserver(() => { if (focus.id){ shapeCard(); aim(focus.target); } }).observe(stage);
 const homeP = new T.Vector3(), homeQ = new T.Quaternion();
 function applyFocus(dt){   // called once a frame, after the normal camera has been placed
   if (focus.move < 1) focus.move = Math.min(1, focus.move + Math.min(dt, .3)/.9);
