@@ -184,7 +184,7 @@ main[hidden]{display:none}
 .sheet.job .role .dates{font-weight:600;font-size:clamp(14px,1.3vw,17px);letter-spacing:.1em;color:#3d2f20;white-space:normal}
 .sheet.job .lead{display:flow-root;text-align:left}
 .sheet.job .lead:not(.cont)::first-letter{float:left;font-family:Besley,Georgia,serif;font-style:normal;font-weight:800;font-size:3.3em;line-height:.8;margin:.08em .08em 0 0;color:#1b1510}
-.blurb .lead.more{margin:6px 0 12px;font-size:17px}
+.blurb .lead.more{margin:6px 0 1.6em;font-size:17px}
 .sheet.name h1{font-size:clamp(20px,6vw,90px)}
 .sheet .lead,.sheet .lead2{font-weight:500;color:#140f0a;-webkit-text-stroke:.3px currentColor}
 .sheet .lead strong,.sheet .lead a{font-weight:800}
