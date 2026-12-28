@@ -8,12 +8,35 @@ const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const frames = n => new Promise(r => { const f = () => (--n ? requestAnimationFrame(f) : r()); requestAnimationFrame(f); });
 
 const idle = () => new Promise(r => (window.requestIdleCallback ? requestIdleCallback(r, { timeout: 2000 }) : setTimeout(r, 1)));
-// Phones keep the poster: it is the same picture, and the live one would cost them more than its small movements are worth.
+// Phones get the same movement in a lighter form (js/farm-phone.js): animating the whole SVG there makes scrolling choppy.
 const phone = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 900;
 // On About me the campsite goes first; the background follows once the scene is live (or has taken too long).
 const campsite = () => new Promise(r => { if (document.getElementById('about').hidden || window.sceneLive) return r(); document.addEventListener('scene-live', () => setTimeout(r, 600), { once: true }); addEventListener('hashchange', r, { once: true }); setTimeout(r, 15000); });
+// Phones: a worker draws the moving picture on a canvas under the poster, and the poster fades once the first frame is up.
+async function goLivePhone(){
+  if (still || !window.Worker || !HTMLCanvasElement.prototype.transferControlToOffscreen) return;   // reduced motion or an old browser: the poster stays
+  await campsite(); await idle();
+  const poster = document.getElementById('farm-poster'), c = document.createElement('canvas'); c.id = 'farm-live'; c.setAttribute('aria-hidden', 'true'); poster.before(c);
+  const size = () => ({ w: c.clientWidth, h: c.clientHeight, dpr: Math.min(devicePixelRatio || 1, 2) });
+  const w = new Worker('js/farm-phone.js'), off = c.transferControlToOffscreen(); let was = size(), hold = false;
+  const drop = () => { w.terminate(); c.remove(); };
+  w.onerror = () => { if (poster.isConnected) drop(); };
+  w.onmessage = async e => {
+    if (e.data === 'failed') return drop();
+    await frames(2); fade(poster);
+  };
+  w.postMessage({ canvas: off, size: was }, [off]);
+  addEventListener('resize', () => { const n = size(); if (n.w === was.w && n.h === was.h) return; was = n; w.postMessage({ size: n }); });   // turned on its side
+  new MutationObserver(() => { const h = document.body.classList.contains('papering'); if (h !== hold) w.postMessage({ hold: hold = h }); }).observe(document.body, { attributes: true, attributeFilter: ['class'] });   // still while the paper is crumpled
+}
+function fade(poster){
+  poster.classList.add('out');
+  const done = () => { poster.remove(); };
+  poster.addEventListener('transitionend', done, { once: true });
+  setTimeout(done, still ? 0 : 700);   // in case no transition runs (reduced motion, hidden tab)
+}
 async function goLive(){
-  if (phone) return;
+  if (phone) return goLivePhone();
   await campsite();
   const poster = document.getElementById('farm-poster');
   let text;
@@ -34,10 +57,7 @@ async function goLive(){
   });
   if (!poster) return;
   await frames(2);   // the SVG has painted underneath before the poster starts to go
-  poster.classList.add('out');
-  const done = () => { poster.remove(); };
-  poster.addEventListener('transitionend', done, { once: true });
-  setTimeout(done, still ? 0 : 700);   // in case no transition runs (reduced motion, hidden tab)
+  fade(poster);
 }
 
 if (document.readyState === 'complete') goLive(); else addEventListener('load', goLive, { once: true });
