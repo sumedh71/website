@@ -8,6 +8,7 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;bac
 #farm{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:0;opacity:.9}
 /* still poster of the background, shown until the live SVG is in; same box, crop and opacity as #farm (xMidYMax slice = cover, bottom centre) */
 #farm-poster{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 100%;background:50% 100%/cover no-repeat;pointer-events:none;z-index:0;opacity:.9}
+#farm-live{position:fixed;left:0;top:0;width:100%;height:100%;height:100lvh;pointer-events:none;z-index:0;opacity:.9}/* phones: the moving background (js/farm-phone.js), same box as the poster */
 #farm-poster.ready{background-image:none}#farm-poster.out{opacity:0;transition:opacity .4s ease}
 #farm .spin,#farm .whl{transform-box:fill-box;transform-origin:50% 50%;animation:spin linear infinite}#farm .whl{animation-duration:2.2s}@keyframes spin{to{transform:rotate(360deg)}}
 #farm .flow{animation:flow linear infinite}@keyframes flow{to{stroke-dashoffset:-80}}
